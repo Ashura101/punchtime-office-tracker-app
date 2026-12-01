@@ -1,3 +1,9 @@
 <resources>
     <color name="splash_bg">#0B0D11</color>
+    <!-- widget picker previews (follow light/dark) -->
+    <color name="wp_surface">#15181E</color>
+    <color name="wp_text">#F2F4F7</color>
+    <color name="wp_dim">#8B93A1</color>
+    <color name="wp_circle">#2A303A</color>
+    <color name="wp_pill">#262B34</color>
 </resources>

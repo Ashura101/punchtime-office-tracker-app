@@ -2,4 +2,10 @@
     <color name="brand">#2F6BFF</color>
     <!-- Matches the app background so splash → first screen is seamless -->
     <color name="splash_bg">#F6F7F9</color>
+    <!-- widget picker previews (follow light/dark) -->
+    <color name="wp_surface">#FFFFFF</color>
+    <color name="wp_text">#101318</color>
+    <color name="wp_dim">#69707D</color>
+    <color name="wp_circle">#E6E9EE</color>
+    <color name="wp_pill">#EEF0F3</color>
 </resources>

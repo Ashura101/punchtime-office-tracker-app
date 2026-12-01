@@ -8,9 +8,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
-import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import com.punchtime.R
@@ -21,19 +20,27 @@ import java.util.Date
 
 class RemainingWidget : AppWidgetProvider() {
   override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = WidgetUpdater.updateAll(ctx)
+  override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: Bundle) =
+    WidgetUpdater.updateAll(ctx)
 }
 
 class PunchWidget : AppWidgetProvider() {
   override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = WidgetUpdater.updateAll(ctx)
+  override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: Bundle) =
+    WidgetUpdater.updateAll(ctx)
 }
 
 class ComboWidget : AppWidgetProvider() {
   override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = WidgetUpdater.updateAll(ctx)
+  override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: Bundle) =
+    WidgetUpdater.updateAll(ctx)
 }
 
-/** 2x1 by default: title + countdown + icon button. Same layouts as Combo, different default size. */
+/** Always the 2x1 pill: title + countdown + an icon button that changes with state. */
 class MiniComboWidget : AppWidgetProvider() {
   override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = WidgetUpdater.updateAll(ctx)
+  override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: Bundle) =
+    WidgetUpdater.updateAll(ctx)
 }
 
 object WidgetUpdater {
@@ -70,31 +77,38 @@ object WidgetUpdater {
     val snap = PunchStore.snapshot(ctx)
     val p = pal(ctx, snap.widgetTheme)
     val mgr = AppWidgetManager.getInstance(ctx)
-    fun push(cls: Class<*>, build: () -> RemoteViews) {
-      val ids = mgr.getAppWidgetIds(ComponentName(ctx, cls))
-      if (ids.isNotEmpty()) mgr.updateAppWidget(ids, build())
+    /**
+     * We pick the layout per widget instance ourselves instead of using a
+     * size→layout map: some hosts (e.g. Samsung LockStar) don't report sizes the way
+     * the launcher does, and the map then falls back to the big card.
+     */
+    fun push(cls: Class<*>, defaultCompact: Boolean, build: (compact: Boolean) -> RemoteViews) {
+      for (id in mgr.getAppWidgetIds(ComponentName(ctx, cls))) {
+        mgr.updateAppWidget(id, build(isCompact(mgr, id, defaultCompact)))
+      }
     }
-    // Each widget ships a 1-row pill and a full card; Android 12+ picks by actual size.
-    push(RemainingWidget::class.java) {
-      sized(remainingPill(ctx, snap, p), remaining(ctx, snap, p), fullByDefault = false)
+    push(RemainingWidget::class.java, defaultCompact = true) { compact ->
+      if (compact) remainingPill(ctx, snap, p) else remaining(ctx, snap, p)
     }
-    push(PunchWidget::class.java) {
-      sized(punchPill(ctx, snap, p, flash), punch(ctx, snap, p, flash), fullByDefault = false)
+    push(PunchWidget::class.java, defaultCompact = true) { compact ->
+      if (compact) punchPill(ctx, snap, p, flash) else punch(ctx, snap, p, flash)
     }
-    push(ComboWidget::class.java) {
-      sized(miniComboPill(ctx, snap, p, flash), combo(ctx, snap, p, flash), fullByDefault = true)
+    push(ComboWidget::class.java, defaultCompact = false) { compact ->
+      if (compact) miniComboPill(ctx, snap, p, flash) else combo(ctx, snap, p, flash)
     }
-    push(MiniComboWidget::class.java) {
-      sized(miniComboPill(ctx, snap, p, flash), combo(ctx, snap, p, flash), fullByDefault = false)
+    push(MiniComboWidget::class.java, defaultCompact = true) { _ ->
+      miniComboPill(ctx, snap, p, flash) // always the pill, whatever the host reports
     }
     scheduleRefresh(ctx, snap)
   }
 
-  /** Below ~100dp tall → pill; otherwise the full card. Pre-Android 12 gets the default only. */
-  private fun sized(compact: RemoteViews, full: RemoteViews, fullByDefault: Boolean): RemoteViews =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      RemoteViews(mapOf(SizeF(100f, 40f) to compact, SizeF(100f, 100f) to full))
-    } else if (fullByDefault) full else compact
+  /** Pill below ~100dp tall (portrait height = MAX_HEIGHT); host reports nothing → widget default. */
+  private fun isCompact(mgr: AppWidgetManager, id: Int, default: Boolean): Boolean {
+    val o = mgr.getAppWidgetOptions(id)
+    val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+      .takeIf { it > 0 } ?: o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+    return if (h <= 0) default else h < 100
+  }
 
   // ── Helpers ────────────────────────────────────────────────────────────
   fun clock(ctx: Context, epoch: Long?): String =
