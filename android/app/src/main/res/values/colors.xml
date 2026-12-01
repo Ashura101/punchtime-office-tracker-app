@@ -1,0 +1,5 @@
+<resources>
+    <color name="brand">#2F6BFF</color>
+    <!-- Matches the app background so splash → first screen is seamless -->
+    <color name="splash_bg">#F6F7F9</color>
+</resources>
