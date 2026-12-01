@@ -8,7 +8,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
@@ -20,27 +19,19 @@ import java.util.Date
 
 class RemainingWidget : AppWidgetProvider() {
   override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = WidgetUpdater.updateAll(ctx)
-  override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: Bundle) =
-    WidgetUpdater.updateAll(ctx)
 }
 
 class PunchWidget : AppWidgetProvider() {
   override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = WidgetUpdater.updateAll(ctx)
-  override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: Bundle) =
-    WidgetUpdater.updateAll(ctx)
 }
 
 class ComboWidget : AppWidgetProvider() {
   override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = WidgetUpdater.updateAll(ctx)
-  override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: Bundle) =
-    WidgetUpdater.updateAll(ctx)
 }
 
-/** Always the 2x1 pill: title + countdown + an icon button that changes with state. */
+/** 2x1 pill: title + countdown + an icon button that changes with state. */
 class MiniComboWidget : AppWidgetProvider() {
   override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = WidgetUpdater.updateAll(ctx)
-  override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: Bundle) =
-    WidgetUpdater.updateAll(ctx)
 }
 
 object WidgetUpdater {
@@ -78,36 +69,20 @@ object WidgetUpdater {
     val p = pal(ctx, snap.widgetTheme)
     val mgr = AppWidgetManager.getInstance(ctx)
     /**
-     * We pick the layout per widget instance ourselves instead of using a
-     * size→layout map: some hosts (e.g. Samsung LockStar) don't report sizes the way
-     * the launcher does, and the map then falls back to the big card.
+     * Each widget has exactly one layout, whatever size the host gives it: three
+     * compact pills (centred in their slot) and the 2x2 Combo card. Hosts such as
+     * Samsung LockStar don't report sizes like the launcher, so size-based switching
+     * isn't reliable there.
      */
-    fun push(cls: Class<*>, defaultCompact: Boolean, build: (compact: Boolean) -> RemoteViews) {
-      for (id in mgr.getAppWidgetIds(ComponentName(ctx, cls))) {
-        mgr.updateAppWidget(id, build(isCompact(mgr, id, defaultCompact)))
-      }
+    fun push(cls: Class<*>, build: () -> RemoteViews) {
+      val ids = mgr.getAppWidgetIds(ComponentName(ctx, cls))
+      if (ids.isNotEmpty()) mgr.updateAppWidget(ids, build())
     }
-    push(RemainingWidget::class.java, defaultCompact = true) { compact ->
-      if (compact) remainingPill(ctx, snap, p) else remaining(ctx, snap, p)
-    }
-    push(PunchWidget::class.java, defaultCompact = true) { compact ->
-      if (compact) punchPill(ctx, snap, p, flash) else punch(ctx, snap, p, flash)
-    }
-    push(ComboWidget::class.java, defaultCompact = false) { compact ->
-      if (compact) miniComboPill(ctx, snap, p, flash) else combo(ctx, snap, p, flash)
-    }
-    push(MiniComboWidget::class.java, defaultCompact = true) { _ ->
-      miniComboPill(ctx, snap, p, flash) // always the pill, whatever the host reports
-    }
+    push(RemainingWidget::class.java) { remainingPill(ctx, snap, p) }
+    push(PunchWidget::class.java) { punchPill(ctx, snap, p, flash) }
+    push(MiniComboWidget::class.java) { miniComboPill(ctx, snap, p, flash) }
+    push(ComboWidget::class.java) { combo(ctx, snap, p, flash) }
     scheduleRefresh(ctx, snap)
-  }
-
-  /** Pill below ~100dp tall (portrait height = MAX_HEIGHT); host reports nothing → widget default. */
-  private fun isCompact(mgr: AppWidgetManager, id: Int, default: Boolean): Boolean {
-    val o = mgr.getAppWidgetOptions(id)
-    val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-      .takeIf { it > 0 } ?: o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-    return if (h <= 0) default else h < 100
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────
@@ -144,8 +119,8 @@ object WidgetUpdater {
     )
 
   /**
-   * Fills the shared "status" block (label / chronometer-or-big / sub / progress)
-   * used by Remaining and Combo.
+   * Fills the status block (label / chronometer-or-big / sub / progress) of the
+   * 2x2 Combo card.
    */
   private fun status(ctx: Context, rv: RemoteViews, s: Snap, p: Pal) {
     val now = PunchStore.nowSec()
@@ -223,73 +198,6 @@ object WidgetUpdater {
   }
 
   // ── Widgets ────────────────────────────────────────────────────────────
-  private fun remaining(ctx: Context, s: Snap, p: Pal): RemoteViews {
-    val rv = RemoteViews(ctx.packageName, R.layout.widget_remaining)
-    rv.setInt(R.id.root, "setBackgroundResource", p.bg)
-    status(ctx, rv, s, p)
-    rv.setOnClickPendingIntent(R.id.root, openApp(ctx))
-    return rv
-  }
-
-  private fun punch(ctx: Context, s: Snap, p: Pal, flash: String?): RemoteViews {
-    val rv = RemoteViews(ctx.packageName, R.layout.widget_punch)
-    rv.setInt(R.id.root, "setBackgroundResource", p.bg)
-    val idle = s.phase == Phase.IDLE || s.phase == Phase.LEAVE || s.phase == Phase.NO_SETUP
-    rv.setViewVisibility(R.id.idle_box, if (idle) View.VISIBLE else View.GONE)
-    rv.setViewVisibility(R.id.in_box, if (idle) View.GONE else View.VISIBLE)
-
-    if (idle) {
-      rv.setTextColor(R.id.idle_title, p.text)
-      rv.setTextColor(R.id.idle_sub, p.dim)
-      if (s.phase == Phase.NO_SETUP) {
-        rv.setTextViewText(R.id.idle_title, "Set up")
-        rv.setTextViewText(R.id.idle_sub, "Open PunchTime")
-        rv.setOnClickPendingIntent(R.id.root, openApp(ctx))
-      } else {
-        rv.setTextViewText(R.id.idle_title, "Punch in")
-        rv.setTextViewText(
-          R.id.idle_sub,
-          if (s.requiredSpan > 0) "${dur(s.requiredSpan)} shift" else "Day off",
-        )
-        rv.setOnClickPendingIntent(R.id.root, action(ctx, PunchActionReceiver.PUNCH_IN))
-      }
-    } else {
-      rv.setTextColor(R.id.in_line1, p.text)
-      rv.setTextColor(R.id.in_line2, p.dim)
-      rv.setOnClickPendingIntent(R.id.root, openApp(ctx))
-      when (s.phase) {
-        Phase.DONE -> {
-          val ot = (s.punchOut ?: 0) - (s.expectedOut ?: 0)
-          rv.setTextViewText(R.id.in_line1, "Worked ${dur(s.worked)}")
-          rv.setTextViewText(R.id.in_line2, if (ot >= 0) "${dur(ot, true)} overtime" else "${dur(-ot)} short")
-          rv.setTextViewText(R.id.in_action, "Resume")
-          rv.setInt(R.id.in_action, "setBackgroundResource", p.pillSecondary)
-          rv.setTextColor(R.id.in_action, p.text)
-          rv.setOnClickPendingIntent(R.id.in_action, action(ctx, PunchActionReceiver.PUNCH_IN))
-        }
-        Phase.BREAK -> {
-          rv.setTextViewText(R.id.in_line1, "On break")
-          rv.setTextColor(R.id.in_line1, p.warning)
-          rv.setTextViewText(R.id.in_line2, "Out ${clock(ctx, s.expectedOut)}")
-          rv.setTextViewText(R.id.in_action, "End break")
-          rv.setInt(R.id.in_action, "setBackgroundResource", R.drawable.pill_accent)
-          rv.setTextColor(R.id.in_action, 0xFFFFFFFF.toInt())
-          rv.setOnClickPendingIntent(R.id.in_action, action(ctx, PunchActionReceiver.END_BREAK))
-        }
-        else -> {
-          rv.setTextViewText(R.id.in_line1, "In ${clock(ctx, s.punchIn)}")
-          rv.setTextViewText(R.id.in_line2, "Out ${clock(ctx, s.expectedOut)}")
-          rv.setTextViewText(R.id.in_action, "Punch out")
-          rv.setInt(R.id.in_action, "setBackgroundResource", p.pillSecondary)
-          rv.setTextColor(R.id.in_action, p.text)
-          rv.setOnClickPendingIntent(R.id.in_action, action(ctx, PunchActionReceiver.PUNCH_OUT))
-        }
-      }
-    }
-    flashOverlay(rv, flash, s, ctx)
-    return rv
-  }
-
   private fun combo(ctx: Context, s: Snap, p: Pal, flash: String?): RemoteViews {
     val rv = RemoteViews(ctx.packageName, R.layout.widget_combo)
     rv.setInt(R.id.root, "setBackgroundResource", p.bg)
