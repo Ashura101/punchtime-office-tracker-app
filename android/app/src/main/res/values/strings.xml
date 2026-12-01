@@ -2,5 +2,6 @@
     <string name="app_name">PunchTime</string>
     <string name="widget_remaining_desc">Live countdown to your punch-out time</string>
     <string name="widget_punch_desc">One tap to punch in. The app doesn\'t open.</string>
-    <string name="widget_combo_desc">Countdown with a punch in/out button</string>
+    <string name="widget_combo_desc">Countdown, progress and a punch in/out button</string>
+    <string name="widget_minicombo_desc">Compact countdown with a one-tap punch in/out button</string>
 </resources>

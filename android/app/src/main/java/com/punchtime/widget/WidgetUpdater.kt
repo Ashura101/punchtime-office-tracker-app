@@ -8,7 +8,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.SystemClock
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import com.punchtime.R
@@ -29,22 +31,30 @@ class ComboWidget : AppWidgetProvider() {
   override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = WidgetUpdater.updateAll(ctx)
 }
 
+/** 2x1 by default: title + countdown + icon button. Same layouts as Combo, different default size. */
+class MiniComboWidget : AppWidgetProvider() {
+  override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = WidgetUpdater.updateAll(ctx)
+}
+
 object WidgetUpdater {
   private data class Pal(
     val bg: Int, val text: Int, val dim: Int,
     val accent: Int, val success: Int, val warning: Int, val danger: Int,
     val pillSecondary: Int,
+    val pillSurface: Int, val circleSecondary: Int,
   )
 
   private val LIGHT = Pal(
     R.drawable.widget_bg_light, 0xFF101318.toInt(), 0xFF69707D.toInt(),
     0xFF2F6BFF.toInt(), 0xFF17A66A.toInt(), 0xFFE08A00.toInt(), 0xFFE5484D.toInt(),
     R.drawable.pill_secondary_light,
+    R.drawable.pill_surface_light, R.drawable.circle_secondary_light,
   )
   private val DARK = Pal(
     R.drawable.widget_bg_dark, 0xFFF2F4F7.toInt(), 0xFF8B93A1.toInt(),
     0xFF5B8CFF.toInt(), 0xFF2BC48A.toInt(), 0xFFF5A524.toInt(), 0xFFFF6369.toInt(),
     R.drawable.pill_secondary_dark,
+    R.drawable.pill_surface_dark, R.drawable.circle_secondary_dark,
   )
 
   private fun pal(ctx: Context, pref: String): Pal {
@@ -64,11 +74,27 @@ object WidgetUpdater {
       val ids = mgr.getAppWidgetIds(ComponentName(ctx, cls))
       if (ids.isNotEmpty()) mgr.updateAppWidget(ids, build())
     }
-    push(RemainingWidget::class.java) { remaining(ctx, snap, p) }
-    push(PunchWidget::class.java) { punch(ctx, snap, p, flash) }
-    push(ComboWidget::class.java) { combo(ctx, snap, p, flash) }
+    // Each widget ships a 1-row pill and a full card; Android 12+ picks by actual size.
+    push(RemainingWidget::class.java) {
+      sized(remainingPill(ctx, snap, p), remaining(ctx, snap, p), fullByDefault = false)
+    }
+    push(PunchWidget::class.java) {
+      sized(punchPill(ctx, snap, p, flash), punch(ctx, snap, p, flash), fullByDefault = false)
+    }
+    push(ComboWidget::class.java) {
+      sized(miniComboPill(ctx, snap, p, flash), combo(ctx, snap, p, flash), fullByDefault = true)
+    }
+    push(MiniComboWidget::class.java) {
+      sized(miniComboPill(ctx, snap, p, flash), combo(ctx, snap, p, flash), fullByDefault = false)
+    }
     scheduleRefresh(ctx, snap)
   }
+
+  /** Below ~100dp tall → pill; otherwise the full card. Pre-Android 12 gets the default only. */
+  private fun sized(compact: RemoteViews, full: RemoteViews, fullByDefault: Boolean): RemoteViews =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      RemoteViews(mapOf(SizeF(100f, 40f) to compact, SizeF(100f, 100f) to full))
+    } else if (fullByDefault) full else compact
 
   // ── Helpers ────────────────────────────────────────────────────────────
   fun clock(ctx: Context, epoch: Long?): String =
@@ -272,6 +298,187 @@ object WidgetUpdater {
     }
     flashOverlay(rv, flash, s, ctx)
     return rv
+  }
+
+  // ── 1-row pills ────────────────────────────────────────────────────────
+  private class Pill {
+    var title: String? = null
+    var titleColor: Int? = null
+    var value: String? = null
+    var chronoTarget: Long? = null
+    var chronoDown = false
+    var valueColor: Int? = null
+    var leadBg: Int? = null // drawable, 0 = icon only
+    var leadIcon: Int? = null
+    var leadTint: Int = 0xFFFFFFFF.toInt()
+    var actionBg: Int? = null
+    var actionIcon: Int? = null
+    var actionIntent: PendingIntent? = null
+    var click: PendingIntent? = null
+    var bg: Int? = null
+  }
+
+  private fun renderPill(ctx: Context, p: Pal, spec: Pill): RemoteViews {
+    val rv = RemoteViews(ctx.packageName, R.layout.widget_pill)
+    rv.setInt(R.id.pill, "setBackgroundResource", spec.bg ?: p.pillSurface)
+
+    if (spec.leadIcon != null) {
+      rv.setViewVisibility(R.id.lead, View.VISIBLE)
+      rv.setInt(R.id.lead, "setBackgroundResource", spec.leadBg ?: 0)
+      rv.setImageViewResource(R.id.lead_img, spec.leadIcon!!)
+      rv.setInt(R.id.lead_img, "setColorFilter", spec.leadTint)
+    } else {
+      rv.setViewVisibility(R.id.lead, View.GONE)
+    }
+
+    if (spec.title != null) {
+      rv.setViewVisibility(R.id.title, View.VISIBLE)
+      rv.setTextViewText(R.id.title, spec.title)
+      rv.setTextColor(R.id.title, spec.titleColor ?: p.dim)
+    } else {
+      rv.setViewVisibility(R.id.title, View.GONE)
+    }
+
+    val valueColor = spec.valueColor ?: p.text
+    if (spec.chronoTarget != null) {
+      rv.setViewVisibility(R.id.value, View.GONE)
+      rv.setViewVisibility(R.id.chrono, View.VISIBLE)
+      rv.setTextColor(R.id.chrono, valueColor)
+      chrono(rv, R.id.chrono, spec.chronoTarget!!, spec.chronoDown)
+    } else {
+      rv.setViewVisibility(R.id.chrono, View.GONE)
+      rv.setViewVisibility(R.id.value, View.VISIBLE)
+      rv.setTextViewText(R.id.value, spec.value ?: "")
+      rv.setTextColor(R.id.value, valueColor)
+    }
+
+    if (spec.actionIcon != null && spec.actionIntent != null) {
+      rv.setViewVisibility(R.id.action, View.VISIBLE)
+      rv.setInt(R.id.action, "setBackgroundResource", spec.actionBg ?: p.circleSecondary)
+      rv.setImageViewResource(R.id.action_img, spec.actionIcon!!)
+      rv.setInt(R.id.action_img, "setColorFilter", if (spec.actionBg == null) p.text else 0xFFFFFFFF.toInt())
+      rv.setOnClickPendingIntent(R.id.action, spec.actionIntent)
+    } else {
+      rv.setViewVisibility(R.id.action, View.GONE)
+    }
+    rv.setOnClickPendingIntent(R.id.pill, spec.click ?: openApp(ctx))
+    return rv
+  }
+
+  /** Confirmation pill shown for ~1.6s after a widget tap. */
+  private fun flashPill(ctx: Context, p: Pal, s: Snap, flash: String) = renderPill(ctx, p, Pill().apply {
+    bg = R.drawable.pill_accent
+    leadIcon = R.drawable.ic_check
+    leadBg = 0
+    value = flash
+    valueColor = 0xFFFFFFFF.toInt()
+    title = if (s.phase == Phase.DONE) clock(ctx, s.punchOut) else "Out ${clock(ctx, s.expectedOut)}"
+    titleColor = 0xFFD9E4FF.toInt()
+  })
+
+  /** Title + value/countdown shared by the Remaining and Mini Combo pills. */
+  private fun Pill.status(ctx: Context, s: Snap, p: Pal) {
+    val now = PunchStore.nowSec()
+    when (s.phase) {
+      Phase.NO_SETUP -> { title = "PunchTime"; value = "Set up" }
+      Phase.IDLE -> {
+        title = "Not punched in"
+        value = if (s.requiredSpan > 0) "${dur(s.requiredSpan)} shift" else "Day off"
+      }
+      Phase.LEAVE -> { title = "Today"; value = "On leave" }
+      Phase.WORKING -> {
+        val out = s.expectedOut ?: now
+        if (out > now) {
+          title = "Out ${clock(ctx, out)}"; chronoTarget = out; chronoDown = true
+        } else {
+          title = "Overtime"; titleColor = p.success
+          chronoTarget = out; chronoDown = false; valueColor = p.success
+        }
+      }
+      Phase.BREAK -> {
+        title = "On break"; titleColor = p.warning
+        chronoTarget = s.breakStart ?: now; chronoDown = false
+      }
+      Phase.DONE -> {
+        val ot = (s.punchOut ?: now) - (s.expectedOut ?: now)
+        title = "Done · ${dur(ot, true)}"; titleColor = if (ot >= 0) p.success else p.danger
+        value = dur(s.worked)
+      }
+    }
+  }
+
+  private fun remainingPill(ctx: Context, s: Snap, p: Pal) = renderPill(ctx, p, Pill().apply {
+    status(ctx, s, p)
+    leadIcon = R.drawable.ic_clock
+    leadBg = 0
+    leadTint = when (s.phase) {
+      Phase.BREAK -> p.warning
+      Phase.DONE -> p.success
+      else -> p.accent
+    }
+  })
+
+  private fun miniComboPill(ctx: Context, s: Snap, p: Pal, flash: String?): RemoteViews {
+    if (flash != null) return flashPill(ctx, p, s, flash)
+    return renderPill(ctx, p, Pill().apply {
+      status(ctx, s, p)
+      when (s.phase) {
+        Phase.IDLE, Phase.LEAVE -> {
+          actionBg = R.drawable.circle_accent; actionIcon = R.drawable.ic_punch
+          actionIntent = action(ctx, PunchActionReceiver.PUNCH_IN)
+        }
+        Phase.WORKING -> {
+          val overtime = (s.expectedOut ?: Long.MAX_VALUE) <= PunchStore.nowSec()
+          actionBg = if (overtime) R.drawable.circle_success else null // neutral until you're done
+          actionIcon = R.drawable.ic_punch_out
+          actionIntent = action(ctx, PunchActionReceiver.PUNCH_OUT)
+        }
+        Phase.BREAK -> {
+          actionBg = R.drawable.circle_warning; actionIcon = R.drawable.ic_play
+          actionIntent = action(ctx, PunchActionReceiver.END_BREAK)
+        }
+        else -> Unit // done / not set up: tap opens the app
+      }
+    })
+  }
+
+  private fun punchPill(ctx: Context, s: Snap, p: Pal, flash: String?): RemoteViews {
+    if (flash != null) return flashPill(ctx, p, s, flash)
+    return renderPill(ctx, p, Pill().apply {
+      when (s.phase) {
+        Phase.NO_SETUP -> {
+          leadBg = R.drawable.circle_accent; leadIcon = R.drawable.ic_clock
+          title = "Open PunchTime"; value = "Set up"
+        }
+        Phase.IDLE, Phase.LEAVE -> {
+          leadBg = R.drawable.circle_accent; leadIcon = R.drawable.ic_punch
+          title = if (s.phase == Phase.LEAVE) "On leave" else if (s.requiredSpan > 0) "${dur(s.requiredSpan)} shift" else "Day off"
+          value = "Punch in"
+          click = action(ctx, PunchActionReceiver.PUNCH_IN) // whole pill punches in
+        }
+        Phase.WORKING -> {
+          leadBg = R.drawable.circle_success; leadIcon = R.drawable.ic_check
+          title = "In ${clock(ctx, s.punchIn)}"
+          value = "Out ${clock(ctx, s.expectedOut)}"
+          actionIcon = R.drawable.ic_punch_out
+          actionIntent = action(ctx, PunchActionReceiver.PUNCH_OUT)
+        }
+        Phase.BREAK -> {
+          leadBg = R.drawable.circle_warning; leadIcon = R.drawable.ic_pause
+          title = "On break"; titleColor = p.warning
+          chronoTarget = s.breakStart; chronoDown = false
+          actionBg = R.drawable.circle_warning; actionIcon = R.drawable.ic_play
+          actionIntent = action(ctx, PunchActionReceiver.END_BREAK)
+        }
+        Phase.DONE -> {
+          val ot = (s.punchOut ?: 0) - (s.expectedOut ?: 0)
+          leadBg = R.drawable.circle_success; leadIcon = R.drawable.ic_check
+          title = if (ot >= 0) "${dur(ot, true)} overtime" else "${dur(-ot)} short"
+          titleColor = if (ot >= 0) p.success else p.danger
+          value = "Worked ${dur(s.worked)}"
+        }
+      }
+    })
   }
 
   // ── Refresh scheduling ─────────────────────────────────────────────────

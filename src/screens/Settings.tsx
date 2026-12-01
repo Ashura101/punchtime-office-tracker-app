@@ -107,7 +107,7 @@ export function SettingsScreen() {
         <Text style={{ color: c.text, lineHeight: 21 }}>
           {Platform.OS === 'ios'
             ? 'Home Screen: long-press → Edit → Add Widget → PunchTime. There are three: Remaining, Punch and Combo.\n\nLock Screen: long-press it → Customize → Lock Screen → tap the widget area.\n\nTapping Punch punches you in right away. The app does not open.'
-            : 'Home screen: long-press → Widgets → PunchTime. There are three: Remaining, Punch and Combo.\n\nLock screen (Android 16 QPR2+ / One UI 8 where supported): long-press the lock screen → Add widgets. On Samsung, if PunchTime isn\'t listed, add it through Good Lock → LockStar → App widgets.\n\nTapping Punch punches you in right away. The app does not open, even on the lock screen.'}
+            : 'Home screen: long-press → Widgets → PunchTime. There are four: Remaining, Punch, Mini combo (all 2×1) and Combo (2×2). Resize any of them to 1 row for a compact pill, or make it bigger for the full card.\n\nLock screen (Android 16 QPR2+ / One UI 8 where supported): long-press the lock screen → Add widgets. On Samsung, if PunchTime isn\'t listed, add it through Good Lock → LockStar → App widgets.\n\nTapping Punch punches you in right away. The app does not open, even on the lock screen.'}
         </Text>
       </Card>
 
