@@ -1,0 +1,152 @@
+# PunchTime: project notes for Claude
+
+PunchTime is a single-purpose office time tracker (React Native, iOS + Android). The user sets weekly hours once and punches in from the app or from a widget, without opening the app. The app shows the exact punch-out time, a live countdown, breaks, leave, history and an overtime balance. Widgets are the main feature: home screen and lock screen, with a lot of styling.
+
+The owner builds this for personal use on a **Samsung Galaxy S25 (SM-S931B, Android 16 / One UI 8)**. Android is the platform that gets tested on a real device. iOS builds and runs in the simulator but hasn't been tested on a real device.
+
+## Commands
+
+```sh
+npm test                      # jest: time-math + store tests (src/domain/time.test.ts, __tests__/)
+npx tsc --noEmit              # typecheck
+npx eslint src --quiet        # lint
+python3 scripts/gen_widget_layouts.py   # regenerate shadow layout variants after editing widget_pill.xml / widget_combo.xml
+python3 scripts/generate_icons.py       # regenerate app icons + iOS splash (needs Pillow)
+
+# Android release APK (arm64 only: the full ABI build is slow and needs a lot of disk)
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a -q
+# → android/app/build/outputs/apk/release/app-release.apk (signed with the debug key)
+
+# iOS
+cd ios && bundle exec pod install && cd .. && npm run ios
+cd ios && APP_BUNDLE_ID=com.you.punchtime ruby scripts/add_widget_target.rb   # re-wire widget target (idempotent)
+```
+
+Before declaring a change done, run all four checks: tests, tsc, eslint, and a Kotlin compile/assemble.
+
+### Testing on the phone (adb over Wi-Fi)
+- adb: `~/Library/Android/sdk/platform-tools/adb`. The Mac is already paired with the phone. The connection port changes every time Wireless debugging is re-enabled, so ask the user for the "IP address & Port" from the Wireless debugging screen, then run `adb connect <ip:port>`. The phone's IP was 192.168.29.207.
+- Install: `adb install -r android/app/build/outputs/apk/release/app-release.apk`.
+- Screenshot: `adb exec-out screencap -p > file.png`. To capture the lock screen: `input keyevent 223` (sleep), then `224` (wake), then screencap. Afterwards the user has to unlock the phone.
+- Drive the app:
+  - `adb shell monkey -p com.punchtime -c android.intent.category.LAUNCHER 1`
+  - On a 1080×2340 screen, the Settings tab is at (900, 2220).
+  - Widget style and colour options are segmented controls in Settings. Scroll with `input swipe`.
+- If you switch the widget style or colours for a test, **set them back to what the user had and tell them**.
+- `PunchActionReceiver` is not exported, so you can't trigger refreshes with `am broadcast`. Open the app instead: it refreshes widgets when it comes to the foreground.
+- Inspect widgets: `adb shell dumpsys appwidget` lists hosts, ids and option bundles. Inspect the wallpaper: `adb shell dumpsys wallpaper`.
+- The release build isn't debuggable, so `run-as` can't read the app's data. The Wallpaper colours section in Settings shows the colour-source diagnostics.
+
+### Gotchas
+- **Disk space on the Mac is tight.** A full-ABI release build once filled the disk. Always pass `-PreactNativeArchitectures=arm64-v8a`.
+- To check what's inside a release APK, unzip `assets/index.android.bundle`. Hermes stores non-ASCII strings as **UTF-16LE**, so search for both encodings. When grepping `.dex` files use `grep -a`; without it, grep treats them as binary and silently matches nothing.
+- If Metro is already running on 8081, don't start another one.
+
+## Stack
+- React Native **0.88.1** with the New Architecture and Hermes. React 19.3, TypeScript.
+- State: zustand. Navigation: react-navigation v7 (native-stack + bottom-tabs).
+- Animation: react-native-reanimated 4.8 + react-native-worklets 0.14. The `react-native-worklets/plugin` Babel plugin **must stay last**.
+- Other libraries: react-native-svg, @react-native-community/datetimepicker, date-fns.
+- Android: minSdk 24, target 36, compile 37. Gradle 9.4.1, NDK 27.1.12297006. Package `com.punchtime`.
+- Android dependency: `org.lsposed.hiddenapibypass:hiddenapibypass:6.2`, used only for Samsung wallpaper colours (see below).
+- iOS 17+ (the widgets need App Intents). Bundle ids: `com.punchtime.app` and `com.punchtime.app.PunchWidgets`. App Group: `group.com.punchtime.shared`.
+
+## Architecture
+
+### The source of truth is the native shared store
+Widgets can punch in while the app isn't running, so state lives in a native key-value store that the app, the widgets and the iOS widget extension all read:
+- iOS: App Group `UserDefaults(suiteName: "group.com.punchtime.shared")`.
+- Android: `SharedPreferences("punchtime_shared")`.
+
+| Key | Content | Written by |
+| --- | --- | --- |
+| `state` | `SharedState` (`src/domain/types.ts`): today's `DayRecord`, `weekday[0..6]` targets, widget theme, style, opacity and frosted tint | app + widgets |
+| `archive` | `DayRecord[]` that widgets rolled over at midnight. The app drains it into history on hydrate. | widgets |
+| `history` | `Record<date, DayRecord>` | app only |
+| `config` | `{ settings, schedule }` | app only |
+| `wallpaperInfo` | `{ lock?, home? }` colour-source diagnostics | Android widgets |
+
+The JS side talks to the store through the TurboModule **`NativePunchBridge`** (`src/native/NativePunchBridge.ts`), which has `getItem`, `setItem` and `reloadWidgets`.
+- Codegen: `PunchTimeSpec`, Android package `com.punchtime.bridge`.
+- iOS: `RCTPunchBridge.mm` calls the Swift `PunchWidgetReloader`, looked up at runtime with `NSClassFromString` to avoid Swift-header import problems.
+- `src/native/sharedStore.ts` falls back to an in-memory store in tests.
+
+The store (`src/store/useAppStore.ts`):
+- `hydrate()` runs at launch and whenever AppState becomes active. It drains `archive` and rolls a stale `today` into history.
+- `persist()` writes state, history and config, then calls `reloadWidgets()`.
+
+### Time rules (`src/domain/time.ts`, pure and unit-tested)
+Native code (Kotlin `PunchStore.kt`, Swift `SharedStore.swift`) mirrors **only** what a widget punch needs. Keep the three implementations in sync.
+
+- Each `DayRecord` keeps a snapshot of its targets at creation, so editing the schedule later doesn't rewrite history:
+  - `requiredSpanSec`: shift span minus leave. Scheduled breaks fall inside the span.
+  - `scheduledBreakSec`.
+  - When early punch-out is off, also `shiftStart` (epoch) and `earlyOvertime`.
+- `countFrom` = the punch-in, or `max(punchIn, shiftStart)` when early arrival doesn't count.
+- `dueOut` = countFrom + requiredSpan + max(0, actual breaks − scheduled breaks). **Overtime is measured from dueOut.**
+- `expectedOut` = dueOut, but never earlier than `shiftStart + requiredSpan` when `shiftStart` is set. This is the time the user sees.
+- Example: shift 09:15–18:30, punch in at 09:30 → out at 18:45. Punch in at 09:00 → 18:15 by default, or 18:30 when "Arriving early lets me leave early" is off.
+- Leave:
+  - Short leave defaults to 120 min.
+  - Half day defaults to half the shift span.
+  - Full leave means nothing is required.
+  - Leave lowers the punch-out floor as well.
+- Off day: required span is 0, so punching in goes straight to overtime.
+- `weekdayTargets()` writes `{span, breaks, start?, earlyOT?}` per weekday, so a native widget punch-in can create today's record with the same rules.
+
+### Android widgets (`android/app/src/main/java/com/punchtime/widget/`)
+- Built with RemoteViews, not Glance. The countdown is a `Chronometer` that ticks by itself, so there's no polling.
+- Four providers:
+  - **Remaining**, **Punch** and **Mini combo**: 2×1 pills.
+  - **Combo**: a 2×2 card.
+  - Each has **one fixed layout** (no switching by size), because LockStar and the One UI lock screen don't report sizes the way the launcher does.
+- Taps go to `PunchActionReceiver` (a broadcast with `goAsync`), so the app never opens. A 1.6 s "✓ Punched in" flash confirms the tap.
+- Refreshes: `scheduleRefresh` sets a non-waking `AlarmManager.RTC` alarm for expectedOut, every 30 min while working, and at midnight. `updatePeriodMillis=0`. The battery cost is close to zero.
+- **Styling** (`WidgetUpdater.kt`):
+  - Every widget is painted from a `Look`, which combines a `Pal` (colours) and a `Style`.
+  - Backgrounds are white mask drawables (`tint_*`) in ImageViews, tinted at runtime with `setColorFilter` and `setImageAlpha`. RemoteViews can't tint view backgrounds.
+  - Styles:
+    - **Solid**
+    - **Glass**: surface colour at a user-set opacity.
+    - **Frosted**: milky fill in the text colour, optionally tinted with the wallpaper. The neutral button is a denser frosted disc with an icon in the opposite tone.
+    - **Outline**: a ring in the wallpaper tint, or the text colour.
+    - **Minimal**: monochrome text only.
+  - Outline/ring drawables **must include `<solid android:color="#00000000"/>`**. Without it, GradientDrawable fills the shape solid as soon as a colour filter is set.
+  - Minimal, Frosted and Outline use the `*_min_{light,dark}.xml` layouts, which add text shadows. RemoteViews can't set shadows at runtime. **These layouts are generated: edit the base layouts, then run `scripts/gen_widget_layouts.py`.**
+  - The pill's text block has `layout_weight=1`, so any spare minWidth goes into the text and the action button stays at the right end.
+- **"Wallpaper" colours**, one palette per screen:
+  - **Telling lock from home:** One UI's lock screen reports `appWidgetCategory=1` (home), so the category is useless there. Samsung's launcher adds `hsMode` and `semHostType` to widget options and the lock screen doesn't. `screenOf()` uses this.
+  - **Where the colours come from** (first that works):
+    1. Samsung `WallpaperManager.semGetWallpaperColors(which)` (lock = 2/6, home = 1/5) gives seed colours plus the text colour Samsung picked for that screen: `LOCKSCREEN_CLOCK` for lock, `HOMESCREEN_BODY` for home. It's a non-SDK API, so `HiddenApiBypass.addHiddenApiExemptions` is applied to **only** Samsung's two wallpaper classes, inside this app's process.
+    2. Standard `getWallpaperColors`. It returns null for Samsung's layered/live wallpapers, which the owner uses.
+    3. System palette (`system_accent*`). On the owner's phone this is a preset blue, not taken from the wallpaper.
+  - **Diagnostics:** what was used is stored in `wallpaperInfo` and shown in Settings.
+  - **Refresh:** a wallpaper change shows up on the next widget refresh or when the app is opened. Watching for wallpaper changes would need a process that's always running, which goes against the battery goal.
+- Lock screen: Android 16 QPR2 / One UI 8 has native lock-screen widgets, hosted by `com.android.systemui`. On other Samsung setups, use Good Lock → LockStar.
+
+### iOS widgets (`ios/PunchWidgets/`)
+- WidgetKit + App Intents (`openAppWhenRun = false`).
+- The countdown uses live `Text(date, style: .timer)` and `ProgressView(timerInterval:)`. Timelines reload only at midnight, plus an entry at expectedOut.
+- iOS styles lock-screen widgets itself, so the style and Wallpaper colour options are Android-only. Settings hides them on iOS, and `wallpaper` falls back to system there.
+
+## Source map
+```
+src/domain/      types.ts (all shared types), time.ts (+ tests), format.ts
+src/store/       useAppStore.ts (zustand), defaults.ts (Mon–Fri 09:15–18:30, short 120m)
+src/native/      NativePunchBridge.ts (TurboModule spec), sharedStore.ts (keys, JSON helpers, WallpaperInfo)
+src/screens/     Onboarding, Today (ring + punch), History, DayEdit, Settings (+ ScheduleScreen)
+src/components/  ui.tsx (Button/Card/Segmented/Stepper/…), Ring.tsx (Reanimated), ScheduleEditor, Icons
+android/app/src/main/java/com/punchtime/
+  widget/        PunchStore.kt, WidgetUpdater.kt (providers + rendering), PunchActionReceiver.kt
+  bridge/        PunchBridgeModule.kt (+ package)
+ios/PunchTime/   RCTPunchBridge.mm, PunchWidgetReloader.swift, entitlements, LaunchScreen
+ios/PunchWidgets/ SharedStore.swift, Intents.swift, Provider.swift, Views.swift
+scripts/         generate_icons.py, gen_widget_layouts.py
+```
+
+## Working conventions with this user
+- **Commit or push only when asked.** The user asks for it explicitly each time. Work goes straight onto `main` (remote: `github.com/Ashura101/punchtime-office-tracker-app`).
+- When the user asks a question and says "don't make changes", answer only.
+- After Android changes the user usually wants a new release APK, installed on the phone over adb when it's connected.
+- `test-media/` holds the user's screenshots and is gitignored. Read images from it when the user mentions them. To compare widget renders, crop the same region from each screenshot and lay the crops side by side.
+- When using adb, don't run anything destructive on the phone, and don't change global device settings (e.g. `hidden_api_policy`) without asking.
