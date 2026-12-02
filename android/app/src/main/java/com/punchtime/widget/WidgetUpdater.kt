@@ -385,8 +385,10 @@ object WidgetUpdater {
       return l.p.text
     }
     if (fill == null && l.style == Style.FROSTED) {
-      show(rv, id, frostedRes, l.frost, 120)
-      return l.p.text
+      // Same frosted material as the pill, a bit denser so it reads as a button, with the
+      // icon in the opposite tone (dark on the white frost, light on the dark frost).
+      show(rv, id, frostedRes, l.frost, 200)
+      return l.p.surface
     }
     if (fill != null) {
       show(rv, id, fillRes, fill, 255)
