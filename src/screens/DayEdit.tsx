@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAppStore } from '../store/useAppStore';
 import { dayRules, expectedOut, overtimeSec, workedSec, nowSec } from '../domain/time';
 import { clock, dateKey, duration, epochAt, keyToDate } from '../domain/format';
 import type { DayRecord, LeaveType, Weekday } from '../domain/types';
 import { Button, Card, Label, Row, Segmented, TimeField } from '../components/ui';
+import { showDialog } from '../components/Dialog';
 import { space, useTheme } from '../theme';
 import type { RootStack } from '../navigation';
 
@@ -54,7 +55,7 @@ export function DayEditScreen({ route, navigation }: NativeStackScreenProps<Root
 
   const save = () => {
     if (rec.punchOut != null && rec.punchIn == null) {
-      Alert.alert('Add a punch-in time first');
+      showDialog({ title: 'Add a punch-in time first', message: 'A day with a punch-out needs a punch-in too.' });
       return;
     }
     store.saveDay(rec);
@@ -62,17 +63,21 @@ export function DayEditScreen({ route, navigation }: NativeStackScreenProps<Root
   };
 
   const remove = () =>
-    Alert.alert('Delete this day?', 'Its punches and leave will be removed.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          store.deleteDay(date);
-          navigation.goBack();
+    showDialog({
+      title: 'Delete this day?',
+      message: 'Its punches and leave will be removed.',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            store.deleteDay(date);
+            navigation.goBack();
+          },
         },
-      },
-    ]);
+      ],
+    });
 
   return (
     <ScrollView

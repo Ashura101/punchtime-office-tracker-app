@@ -36,6 +36,9 @@
     - In Wallpaper mode, each screen's widgets take their colours and text contrast from that screen's own wallpaper.
     - This includes Samsung's layered wallpapers.
   - **Battery:** close to zero. The countdown ticks on its own and the widget refreshes only at your punch-out time, every 30 min while you're working, and at midnight.
+- **Backup and export.**
+  - Save a backup file anywhere and restore it on a new phone.
+  - Export a timesheet as CSV or PDF for this month, last month or all time.
 - **Light and dark themes** for the app.
 
 ## Getting started
@@ -58,7 +61,33 @@ cd android
 # → android/app/build/outputs/apk/release/app-release.apk
 ```
 
-The release build is signed with the debug key, which is fine for installing on your own device. To publish it, set up a proper signing config.
+The release build is signed with the key set in `~/.gradle/gradle.properties`:
+
+```properties
+PUNCHTIME_STORE_FILE=/path/to/punchtime-release.jks
+PUNCHTIME_STORE_PASSWORD=...
+PUNCHTIME_KEY_ALIAS=punchtime
+PUNCHTIME_KEY_PASSWORD=...
+```
+
+- **Making a key:**
+  ```sh
+  keytool -genkeypair -storetype PKCS12 -keystore punchtime-release.jks -alias punchtime -keyalg RSA -keysize 2048 -validity 10000
+  ```
+- **No key set:** the build falls back to the debug key.
+- **Back up the key:** an install can only be updated by an APK signed with the same key.
+
+### Versions and releases
+
+```sh
+npm version minor        # 1.1.0 → 1.2.0 in package.json, iOS project and Android versionCode
+git push --follow-tags   # the v1.2.0 tag triggers .github/workflows/release.yml
+```
+
+The release workflow builds a signed APK and attaches it to a GitHub Release. It needs three repository secrets:
+- `PUNCHTIME_KEYSTORE_BASE64`: the keystore, base64-encoded.
+- `PUNCHTIME_STORE_PASSWORD`.
+- `PUNCHTIME_KEY_PASSWORD`.
 
 ### iOS on a real device
 
@@ -97,6 +126,7 @@ npx tsc --noEmit       # typecheck
 npm run lint
 python3 scripts/gen_widget_layouts.py   # after editing widget_pill.xml / widget_combo.xml
 python3 scripts/generate_icons.py       # regenerate app icons + splash (needs Pillow)
+npm version patch                       # bump the app version on both platforms
 ```
 
 ## Tech

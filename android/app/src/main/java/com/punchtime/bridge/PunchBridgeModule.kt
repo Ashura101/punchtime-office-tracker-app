@@ -1,15 +1,32 @@
 package com.punchtime.bridge
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import com.facebook.react.BaseReactPackage
+import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.NativeModule
+import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 import com.punchtime.widget.PunchStore
 import com.punchtime.widget.WidgetUpdater
+import kotlin.concurrent.thread
 
-class PunchBridgeModule(ctx: ReactApplicationContext) : NativePunchBridgeSpec(ctx) {
+class PunchBridgeModule(ctx: ReactApplicationContext) : NativePunchBridgeSpec(ctx), ActivityEventListener {
   override fun getName() = NAME
+
+  init {
+    ctx.addActivityEventListener(this)
+  }
 
   override fun getItem(key: String): String? = PunchStore.get(reactApplicationContext, key)
 
@@ -17,8 +34,115 @@ class PunchBridgeModule(ctx: ReactApplicationContext) : NativePunchBridgeSpec(ct
 
   override fun reloadWidgets() = WidgetUpdater.updateAll(reactApplicationContext)
 
+  // ---- Files (Backup & export) ---------------------------------------------
+
+  /** One picker at a time: the promise waiting for onActivityResult. */
+  private var pending: Promise? = null
+  private var pendingContent: String? = null
+  /** Kept alive until the print dialog has taken the document. */
+  private var printView: WebView? = null
+
+  private fun begin(promise: Promise): Activity? {
+    val act = reactApplicationContext.currentActivity
+    if (act == null) {
+      promise.reject("no_activity", "PunchTime isn't in the foreground.")
+      return null
+    }
+    // A picker that never reported back (e.g. activity recreated): settle it as cancelled.
+    pending?.resolve(null)
+    pending = promise
+    return act
+  }
+
+  override fun saveFile(fileName: String, mimeType: String, content: String, promise: Promise) {
+    val act = begin(promise) ?: return
+    pendingContent = content
+    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+      .addCategory(Intent.CATEGORY_OPENABLE)
+      .setType(mimeType)
+      .putExtra(Intent.EXTRA_TITLE, fileName)
+    act.startActivityForResult(intent, REQ_SAVE)
+  }
+
+  override fun openTextFile(promise: Promise) {
+    val act = begin(promise) ?: return
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+      .addCategory(Intent.CATEGORY_OPENABLE)
+      // JSON files often show up as octet-stream or text/plain, so allow any file.
+      .setType("*/*")
+    act.startActivityForResult(intent, REQ_OPEN)
+  }
+
+  override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+    if (requestCode != REQ_SAVE && requestCode != REQ_OPEN) return
+    val promise = pending ?: return
+    pending = null
+    val content = pendingContent
+    pendingContent = null
+    val uri: Uri? = data?.data
+    if (resultCode != Activity.RESULT_OK || uri == null) {
+      promise.resolve(if (requestCode == REQ_SAVE) false else null)
+      return
+    }
+    val resolver = reactApplicationContext.contentResolver
+    thread(name = "punch-file") {
+      try {
+        if (requestCode == REQ_SAVE) {
+          resolver.openOutputStream(uri, "wt")!!.use { it.write((content ?: "").toByteArray()) }
+          promise.resolve(true)
+        } else {
+          val text = resolver.openInputStream(uri)!!.use { input ->
+            val bytes = input.readBytes()
+            if (bytes.size > MAX_READ) throw IllegalStateException("That file is too large to be a PunchTime backup.")
+            String(bytes, Charsets.UTF_8)
+          }
+          promise.resolve(text)
+        }
+      } catch (e: Exception) {
+        promise.reject("file_error", e.message ?: "Couldn't access that file.", e)
+      }
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) = Unit
+
+  override fun exportPdf(fileName: String, html: String, promise: Promise) {
+    val act = reactApplicationContext.currentActivity
+    if (act == null) {
+      promise.reject("no_activity", "PunchTime isn't in the foreground.")
+      return
+    }
+    Handler(Looper.getMainLooper()).post {
+      try {
+        val web = WebView(act)
+        printView = web
+        web.webViewClient = object : WebViewClient() {
+          private var printed = false
+          override fun onPageFinished(view: WebView, url: String?) {
+            if (printed) return
+            printed = true
+            val job = fileName.removeSuffix(".pdf")
+            val pm = act.getSystemService(Context.PRINT_SERVICE) as PrintManager
+            pm.print(
+              job,
+              view.createPrintDocumentAdapter(job),
+              PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build(),
+            )
+            promise.resolve(true)
+          }
+        }
+        web.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+      } catch (e: Exception) {
+        promise.reject("pdf_error", e.message ?: "Couldn't create the PDF.", e)
+      }
+    }
+  }
+
   companion object {
     const val NAME = "NativePunchBridge"
+    private const val REQ_SAVE = 0x5071
+    private const val REQ_OPEN = 0x5072
+    private const val MAX_READ = 20 * 1024 * 1024
   }
 }
 

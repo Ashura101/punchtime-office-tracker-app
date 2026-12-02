@@ -4,6 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAppStore } from './src/store/useAppStore';
 import { useTheme } from './src/theme';
 import { RootNavigator } from './src/navigation';
+import { DialogHost } from './src/components/Dialog';
 
 function App() {
   const hydrated = useAppStore(s => s.hydrated);
@@ -23,6 +24,7 @@ function App() {
         barStyle={c.dark ? 'light-content' : 'dark-content'}
       />
       {hydrated ? <RootNavigator /> : <View style={{ flex: 1, backgroundColor: c.bg }} />}
+      <DialogHost />
     </SafeAreaProvider>
   );
 }

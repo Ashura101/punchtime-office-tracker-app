@@ -1,13 +1,14 @@
 {
   "name": "PunchTime",
-  "version": "0.0.1",
+  "version": "1.1.0",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
     "ios": "react-native run-ios",
     "lint": "eslint .",
     "start": "react-native start",
-    "test": "jest"
+    "test": "jest",
+    "version": "node scripts/sync_version.js && git add ios/PunchTime.xcodeproj/project.pbxproj"
   },
   "dependencies": {
     "@react-native-community/datetimepicker": "^9.3.0",

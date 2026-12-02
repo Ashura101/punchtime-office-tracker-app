@@ -15,7 +15,10 @@ python3 scripts/generate_icons.py       # regenerate app icons + iOS splash (nee
 
 # Android release APK (arm64 only: the full ABI build is slow and needs a lot of disk)
 cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a -q
-# → android/app/build/outputs/apk/release/app-release.apk (signed with the debug key)
+# → android/app/build/outputs/apk/release/app-release.apk, signed with the release key (see Release signing)
+#   add -PdebugSigned to sign with the debug key instead
+
+npm version patch|minor|major   # bump version: package.json is the source, Android reads it, scripts/sync_version.js updates iOS
 
 # iOS
 cd ios && bundle exec pod install && cd .. && npm run ios
@@ -36,6 +39,28 @@ Before declaring a change done, run all four checks: tests, tsc, eslint, and a K
 - `PunchActionReceiver` is not exported, so you can't trigger refreshes with `am broadcast`. Open the app instead: it refreshes widgets when it comes to the foreground.
 - Inspect widgets: `adb shell dumpsys appwidget` lists hosts, ids and option bundles. Inspect the wallpaper: `adb shell dumpsys wallpaper`.
 - The release build isn't debuggable, so `run-as` can't read the app's data. The Wallpaper colours section in Settings shows the colour-source diagnostics.
+
+### Release signing and versions
+- **Release key:**
+  - The keystore is `~/.android-keys/punchtime-release.jks` (alias `punchtime`). It lives outside the repo.
+  - Its passwords are in `~/.gradle/gradle.properties` as `PUNCHTIME_STORE_FILE`, `PUNCHTIME_STORE_PASSWORD`, `PUNCHTIME_KEY_ALIAS` and `PUNCHTIME_KEY_PASSWORD`. CI reads the same names from environment variables.
+  - **Never commit the keystore or its passwords.** Losing the keystore means installs can never be updated again.
+  - SHA-256: `AB:91:74:37:…:38:9D:F5`.
+- **Fallback:** if those properties are missing, release builds fall back to the debug key and print a warning.
+- **Switching keys:** a phone that has a debug-signed install can't take a release-signed APK as an update. Moving to the new key means:
+  1. Install a `-PdebugSigned` build of the same version.
+  2. Back up.
+  3. Uninstall.
+  4. Install the release build.
+  5. Restore.
+- **Version numbers:**
+  - `package.json` `version` (x.y.z) is the source.
+  - `versionCode` = x*10000 + y*100 + z.
+  - iOS `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` are synced by `scripts/sync_version.js`, which `npm version` runs.
+- **CI** (`.github/workflows/`):
+  - `ci.yml` runs tests, tsc and eslint on every push and PR.
+  - `release.yml` runs on a `v*` tag. It builds a release-signed APK and attaches it to a GitHub Release.
+  - It needs these repository secrets: `PUNCHTIME_KEYSTORE_BASE64`, `PUNCHTIME_STORE_PASSWORD`, `PUNCHTIME_KEY_PASSWORD`.
 
 ### Gotchas
 - **Disk space on the Mac is tight.** A full-ABI release build once filled the disk. Always pass `-PreactNativeArchitectures=arm64-v8a`.
@@ -66,7 +91,10 @@ Widgets can punch in while the app isn't running, so state lives in a native key
 | `config` | `{ settings, schedule }` | app only |
 | `wallpaperInfo` | `{ lock?, home? }` colour-source diagnostics | Android widgets |
 
-The JS side talks to the store through the TurboModule **`NativePunchBridge`** (`src/native/NativePunchBridge.ts`), which has `getItem`, `setItem` and `reloadWidgets`.
+The JS side talks to the store through the TurboModule **`NativePunchBridge`** (`src/native/NativePunchBridge.ts`), which has `getItem`, `setItem` and `reloadWidgets`. It also has three file helpers for Settings → Backup & export:
+- `saveFile`: Android `ACTION_CREATE_DOCUMENT`, iOS Files export sheet.
+- `openTextFile`: Android `ACTION_OPEN_DOCUMENT`, iOS document picker.
+- `exportPdf`: on Android, a WebView feeds the print dialog (Save as PDF). On iOS, `UIPrintPageRenderer` renders the PDF, which is then exported.
 - Codegen: `PunchTimeSpec`, Android package `com.punchtime.bridge`.
 - iOS: `RCTPunchBridge.mm` calls the Swift `PunchWidgetReloader`, looked up at runtime with `NSClassFromString` to avoid Swift-header import problems.
 - `src/native/sharedStore.ts` falls back to an in-memory store in tests.
@@ -74,6 +102,18 @@ The JS side talks to the store through the TurboModule **`NativePunchBridge`** (
 The store (`src/store/useAppStore.ts`):
 - `hydrate()` runs at launch and whenever AppState becomes active. It drains `archive` and rolls a stale `today` into history.
 - `persist()` writes state, history and config, then calls `reloadWidgets()`.
+
+### Backup and export (`src/domain/backup.ts`, `src/screens/Data.tsx`)
+- `android:allowBackup="false"`, so **history exists only on the phone**. A backup is a JSON file the user saves wherever they like. Its shape is `{app:'PunchTime', kind:'backup', version, exportedAt, settings, schedule, history, today}`.
+- `parseBackup` checks the whole file before anything changes, and rejects files from a newer `BACKUP_VERSION`. **Bump `BACKUP_VERSION` and handle migration whenever `DayRecord`, `Settings` or `WeekSchedule` change in a way an older file wouldn't satisfy.**
+- Restore *merges*:
+  - Days in the backup win.
+  - Days that exist only on the phone are kept.
+  - Schedule and settings are replaced.
+- Timesheets cover this month, last month or all time:
+  - CSV: 24h times and h:mm durations, plus decimal hours and minute columns for spreadsheet maths.
+  - PDF: built from printable HTML.
+- `settings.lastBackupAt` drives the "No backup yet" nudges in Settings.
 
 ### Time rules (`src/domain/time.ts`, pure and unit-tested)
 Native code (Kotlin `PunchStore.kt`, Swift `SharedStore.swift`) mirrors **only** what a widget punch needs. Keep the three implementations in sync.
@@ -134,19 +174,23 @@ Native code (Kotlin `PunchStore.kt`, Swift `SharedStore.swift`) mirrors **only**
 src/domain/      types.ts (all shared types), time.ts (+ tests), format.ts
 src/store/       useAppStore.ts (zustand), defaults.ts (Mon–Fri 09:15–18:30, short 120m)
 src/native/      NativePunchBridge.ts (TurboModule spec), sharedStore.ts (keys, JSON helpers, WallpaperInfo)
-src/screens/     Onboarding, Today (ring + punch), History, DayEdit, Settings (+ ScheduleScreen)
-src/components/  ui.tsx (Button/Card/Segmented/Stepper/…), Ring.tsx (Reanimated), ScheduleEditor, Icons
+src/domain/      backup.ts (+ tests): backup files, CSV/PDF timesheets
+src/screens/     Onboarding, Today (ring + punch), History, DayEdit, Settings (+ ScheduleScreen), Data (backup & export)
+src/components/  ui.tsx (Button/Card/Segmented/Stepper/…), Dialog.tsx (themed popups), Ring.tsx (Reanimated), ScheduleEditor, Icons
 android/app/src/main/java/com/punchtime/
   widget/        PunchStore.kt, WidgetUpdater.kt (providers + rendering), PunchActionReceiver.kt
   bridge/        PunchBridgeModule.kt (+ package)
 ios/PunchTime/   RCTPunchBridge.mm, PunchWidgetReloader.swift, entitlements, LaunchScreen
 ios/PunchWidgets/ SharedStore.swift, Intents.swift, Provider.swift, Views.swift
-scripts/         generate_icons.py, gen_widget_layouts.py
+scripts/         generate_icons.py, gen_widget_layouts.py, sync_version.js
+.github/workflows/ ci.yml (checks), release.yml (signed APK on v* tags)
 ```
 
 ## Working conventions with this user
 - **Commit or push only when asked.** The user asks for it explicitly each time. Work goes straight onto `main` (remote: `github.com/Ashura101/punchtime-office-tracker-app`).
 - When the user asks a question and says "don't make changes", answer only.
+- **Never use `Alert.alert`.** Popups use the themed `showDialog({ title, message, buttons })` from `src/components/Dialog.tsx`. Its `<DialogHost />` is mounted in `App.tsx`. Button styles: `cancel` is secondary, `destructive` is red, `default` is primary.
+- **Never use em dashes in text the app shows**: screens, widgets, notifications, exported files. Use commas, colons, full stops or "·".
 - After Android changes the user usually wants a new release APK, installed on the phone over adb when it's connected.
 - `test-media/` holds the user's screenshots and is gitignored. Read images from it when the user mentions them. To compare widget renders, crop the same region from each screenshot and lay the crops side by side.
 - When using adb, don't run anything destructive on the phone, and don't change global device settings (e.g. `hidden_api_policy`) without asking.

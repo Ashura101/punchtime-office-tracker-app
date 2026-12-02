@@ -16,6 +16,7 @@ import {
 } from '../domain/time';
 import { dateKey, keyToDate } from '../domain/format';
 import { DEFAULT_SETTINGS, defaultSchedule } from './defaults';
+import type { Backup } from '../domain/backup';
 import { KEYS, readJSON, reloadWidgets, writeJSON } from '../native/sharedStore';
 
 interface Config {
@@ -44,6 +45,8 @@ interface AppState extends Config {
   deleteDay(date: string): void;
   newRecord(date: string, leave?: LeaveType): DayRecord;
   resetAll(): void;
+  /** Replace schedule, settings and history with a backup's. */
+  restoreBackup(b: Backup): void;
 }
 
 const weekdayOf = (key: string) => keyToDate(key).getDay() as Weekday;
@@ -226,6 +229,42 @@ export const useAppStore = create<AppState>((set, get) => {
         leave,
         ...dayRules(date, schedule[weekdayOf(date)], leave, settings),
       };
+    },
+
+    restoreBackup(b) {
+      // Merge: days in the backup win, days only on this phone are kept, so a
+      // punch made before restoring (e.g. from a widget on a fresh install) survives.
+      const key = dateKey();
+      const history = { ...get().history, ...b.history };
+      let today = get().today;
+      if (b.today) {
+        if (b.today.date === key) {
+          today = b.today;
+        } else {
+          history[b.today.date] = b.today;
+        }
+      }
+      if (today && today.date !== key) {
+        history[today.date] = today;
+        today = null;
+      }
+      delete history[key];
+      set({
+        settings: {
+          ...DEFAULT_SETTINGS,
+          ...b.settings,
+          onboarded: true,
+          // The file is written before lastBackupAt is saved, so it never contains its own date.
+          lastBackupAt: Math.max(
+            b.settings.lastBackupAt ?? 0,
+            Math.floor(Date.parse(b.exportedAt) / 1000) || 0,
+          ) || undefined,
+        },
+        schedule: b.schedule,
+        history,
+        today: today ? finalize(today) : null,
+      });
+      persist();
     },
 
     resetAll() {

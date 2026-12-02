@@ -222,7 +222,7 @@ struct RemainingInline: View {
       if let out = s.expectedOut, out > entry.date {
         Label { Text(out, style: .timer) } icon: { Image(systemName: "timer") }
       } else {
-        Label("Overtime — punch out", systemImage: "checkmark.circle")
+        Label("Overtime · punch out", systemImage: "checkmark.circle")
       }
     case .onBreak:
       Label("On break · out \((s.expectedOut ?? entry.date).formatted(date: .omitted, time: .shortened))", systemImage: "cup.and.saucer")

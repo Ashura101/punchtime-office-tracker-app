@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -9,8 +9,10 @@ import { duration, hmLabel, WEEKDAY_SHORT } from '../domain/format';
 import { Button, Card, Label, Row, Segmented, Stepper, Title } from '../components/ui';
 import { ScheduleEditor } from '../components/ScheduleEditor';
 import { ChevronIcon } from '../components/Icons';
+import { showDialog } from '../components/Dialog';
 import { space, useTheme } from '../theme';
 import type { RootStack } from '../navigation';
+import { version as APP_VERSION } from '../../package.json';
 import { KEYS, readJSON, type WallpaperInfo, type WallpaperSource } from '../native/sharedStore';
 
 const THEMES: { value: ThemePref; label: string }[] = [
@@ -99,7 +101,24 @@ export function SettingsScreen() {
                 {first ? `${hmLabel(first.start)} – ${hmLabel(first.end)}` : 'No work days'}
               </Text>
               <Text style={{ color: c.textDim, marginTop: 2 }}>
-                {workdays.map(d => WEEKDAY_SHORT[d]).join(', ') || '—'}
+                {workdays.map(d => WEEKDAY_SHORT[d]).join(', ') || 'None'}
+              </Text>
+            </View>
+            <ChevronIcon color={c.textDim} />
+          </Row>
+        </Card>
+      </Pressable>
+
+      <Pressable onPress={() => nav.navigate('Data')} accessibilityRole="button">
+        <Card>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <View style={{ flex: 1 }}>
+              <Label style={{ marginBottom: 4 }}>Backup & export</Label>
+              <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>Back up, restore, timesheets</Text>
+              <Text style={{ color: settings.lastBackupAt ? c.textDim : c.warning, marginTop: 2 }}>
+                {settings.lastBackupAt
+                  ? `Last backup ${new Date(settings.lastBackupAt * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
+                  : 'No backup yet'}
               </Text>
             </View>
             <ChevronIcon color={c.textDim} />
@@ -258,12 +277,17 @@ export function SettingsScreen() {
         title="Reset all data"
         kind="ghost"
         onPress={() =>
-          Alert.alert('Reset everything?', 'Your schedule, history and settings will be deleted.', [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Reset', style: 'destructive', onPress: resetAll },
-          ])
+          showDialog({
+            title: 'Reset everything?',
+            message: 'Your schedule, history and settings will be deleted. Make a backup first if you might want them back.',
+            buttons: [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Reset', style: 'destructive', onPress: resetAll },
+            ],
+          })
         }
       />
+      <Text style={{ color: c.textDim, textAlign: 'center', fontSize: 12 }}>PunchTime {APP_VERSION}</Text>
     </ScrollView>
   );
 }

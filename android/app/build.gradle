@@ -72,6 +72,22 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+/**
+ * Version comes from package.json ("version": "1.2.3"), so `npm version` bumps both
+ * platforms (scripts/sync_version.js updates iOS). versionCode = 1*10000 + 2*100 + 3.
+ */
+def appVersion = new groovy.json.JsonSlurper().parse(file("../../package.json")).version
+def appVersionCode = appVersion.tokenize('.').collect { it.toInteger() }.with { it[0] * 10000 + it[1] * 100 + it[2] }
+
+/**
+ * Release signing: from ~/.gradle/gradle.properties (PUNCHTIME_STORE_FILE, ...) locally,
+ * or environment variables of the same names in CI. Without them, release builds fall
+ * back to the debug key (fine for trying things out, can't update a release-signed install).
+ */
+def signingValue = { String name -> findProperty(name) ?: System.getenv(name) }
+// -PdebugSigned forces the debug key, e.g. to update an older debug-signed install.
+def hasReleaseKey = signingValue('PUNCHTIME_STORE_FILE') != null && !project.hasProperty('debugSigned')
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -82,8 +98,8 @@ android {
         applicationId "com.punchtime"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersion
     }
     signingConfigs {
         debug {
@@ -92,15 +108,26 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (hasReleaseKey) {
+            release {
+                storeFile file(signingValue('PUNCHTIME_STORE_FILE'))
+                storePassword signingValue('PUNCHTIME_STORE_PASSWORD')
+                keyAlias signingValue('PUNCHTIME_KEY_ALIAS')
+                keyPassword signingValue('PUNCHTIME_KEY_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            if (hasReleaseKey) {
+                signingConfig signingConfigs.release
+            } else {
+                logger.warn("PunchTime: no PUNCHTIME_STORE_FILE, signing the release build with the debug key")
+                signingConfig signingConfigs.debug
+            }
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }

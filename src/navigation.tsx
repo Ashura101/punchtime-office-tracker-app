@@ -8,6 +8,7 @@ import { TodayScreen } from './screens/Today';
 import { HistoryScreen } from './screens/History';
 import { SettingsScreen, ScheduleScreen } from './screens/Settings';
 import { DayEditScreen } from './screens/DayEdit';
+import { DataScreen } from './screens/Data';
 import { OnboardingScreen } from './screens/Onboarding';
 import { CalendarIcon, ClockIcon, GearIcon } from './components/Icons';
 
@@ -16,6 +17,7 @@ export type RootStack = {
   Tabs: undefined;
   DayEdit: { date: string };
   Schedule: undefined;
+  Data: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStack>();
@@ -75,6 +77,7 @@ export function RootNavigator() {
             <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
             <Stack.Screen name="DayEdit" component={DayEditScreen} options={{ presentation: 'modal', title: 'Edit day' }} />
             <Stack.Screen name="Schedule" component={ScheduleScreen} options={{ title: 'Work schedule' }} />
+            <Stack.Screen name="Data" component={DataScreen} options={{ title: 'Backup & export' }} />
           </>
         )}
       </Stack.Navigator>

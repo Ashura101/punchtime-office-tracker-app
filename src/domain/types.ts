@@ -45,6 +45,8 @@ export interface Settings {
   earlyLeave: boolean;
   /** With earlyLeave off: time before the scheduled start counts as overtime. */
   earlyOvertime: boolean;
+  /** When the user last saved a backup file (epoch seconds). */
+  lastBackupAt?: number;
 }
 
 /** Epoch seconds. */

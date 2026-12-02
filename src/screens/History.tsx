@@ -188,7 +188,7 @@ export function HistoryScreen() {
                     fontWeight: '700',
                     color: fix ? c.warning : ot == null ? c.textDim : ot >= 0 ? c.success : c.danger,
                   }}>
-                  {fix ? 'Fix' : ot == null ? '—' : duration(ot, true)}
+                  {fix ? 'Fix' : ot == null ? '·' : duration(ot, true)}
                 </Text>
               </Pressable>
             );

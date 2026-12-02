@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +12,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAppStore } from '../store/useAppStore';
 import { useNow } from '../hooks/useNow';
+import { showDialog } from '../components/Dialog';
 import {
   breakTotalSec,
   expectedOut,
@@ -111,14 +111,14 @@ export function TodayScreen() {
 
   const onPunchOut = () => {
     if (remaining != null && remaining > 15 * 60) {
-      Alert.alert(
-        'Punch out early?',
-        `You still have ${duration(remaining)} left today.`,
-        [
+      showDialog({
+        title: 'Punch out early?',
+        message: `You still have ${duration(remaining)} left today.`,
+        buttons: [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Punch out', style: 'destructive', onPress: () => punchOut() },
         ],
-      );
+      });
     } else {
       punchOut();
     }
