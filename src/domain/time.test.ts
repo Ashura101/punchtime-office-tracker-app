@@ -108,3 +108,48 @@ describe('weekday targets for widgets', () => {
     expect(w[6].span).toBe(0);
   });
 });
+
+describe('early arrival rules (09:15–18:30 shift)', () => {
+  // T() is seconds from an arbitrary midnight, so shiftStart can be T('09:15').
+  const strict = (partial: Partial<DayRecord>, earlyOvertime: boolean, leave: DayRecord['leave'] = 'none') =>
+    rec({ shiftStart: T('09:15'), earlyOvertime, ...partial }, leave);
+
+  it('early punch-out allowed (default): in 09:00 → out 18:15', () => {
+    expect(expectedOut(rec({ punchIn: T('09:00') }), T('10:00'))).toBe(T('18:15'));
+  });
+
+  it('not allowed: in 09:00 → out 18:30, late arrival still pushes later', () => {
+    expect(expectedOut(strict({ punchIn: T('09:00') }, false), T('10:00'))).toBe(T('18:30'));
+    expect(expectedOut(strict({ punchIn: T('09:30') }, false), T('10:00'))).toBe(T('18:45'));
+  });
+
+  it('early time not counted: 09:00–18:30 is 0 overtime, worked from 09:15', () => {
+    const r = strict({ punchIn: T('09:00'), punchOut: T('18:30') }, false);
+    expect(overtimeSec(r)).toBe(0);
+    expect(workedSec(r, T('18:30'))).toBe(T('18:30') - T('09:15'));
+  });
+
+  it('early time counted: 09:00–18:30 is +15m overtime', () => {
+    const r = strict({ punchIn: T('09:00'), punchOut: T('18:30') }, true);
+    expect(overtimeSec(r)).toBe(15 * 60);
+    expect(workedSec(r, T('18:30'))).toBe(T('18:30') - T('09:00'));
+  });
+
+  it('break overrun: uncounted early time does not offset it', () => {
+    const breaks = [{ start: T('13:30'), end: T('14:30') }]; // 60m vs 45m scheduled
+    expect(expectedOut(strict({ punchIn: T('09:00'), breaks }, false), T('15:00'))).toBe(T('18:45'));
+    expect(expectedOut(strict({ punchIn: T('09:00'), breaks }, true), T('15:00'))).toBe(T('18:30'));
+  });
+
+  it('short leave lowers the floor to 16:30', () => {
+    expect(expectedOut(strict({ punchIn: T('09:00') }, false, 'short'), T('10:00'))).toBe(T('16:30'));
+  });
+
+  it('weekday targets carry the start only when early punch-out is off', () => {
+    const sched = defaultSchedule();
+    expect(weekdayTargets(sched, DEFAULT_SETTINGS)[1].start).toBeUndefined();
+    const t = weekdayTargets(sched, { ...DEFAULT_SETTINGS, earlyLeave: false, earlyOvertime: false });
+    expect(t[1]).toMatchObject({ start: T('09:15'), earlyOT: false });
+    expect(t[0].start).toBeUndefined(); // Sunday off
+  });
+});

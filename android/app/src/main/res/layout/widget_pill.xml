@@ -3,6 +3,13 @@
   Compact 1-row layout shared by Punch, Remaining and Mini Combo.
   The root is transparent and the pill only wraps its content, so the widget
   takes as little visual space as possible inside its grid cell.
+
+  Backgrounds are white masks in ImageViews (pill_bg / lead_bg / action_bg) that
+  WidgetUpdater tints and fades at runtime, which is how the Solid / Glass /
+  Outline / Minimal styles and wallpaper colours work inside RemoteViews.
+
+  widget_pill_min_{light,dark}.xml are generated from this file
+  (scripts/gen_widget_layouts.py): same views, plus text shadows for Minimal.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
   android:id="@+id/root"
@@ -10,79 +17,103 @@
   android:layout_height="match_parent"
   android:padding="4dp">
 
-  <LinearLayout
+  <FrameLayout
     android:id="@+id/pill"
     android:layout_width="wrap_content"
     android:layout_height="56dp"
-    android:layout_gravity="center"
-    android:background="@drawable/pill_surface_dark"
-    android:gravity="center_vertical"
-    android:minWidth="150dp"
-    android:orientation="horizontal"
-    android:paddingStart="8dp"
-    android:paddingEnd="8dp">
+    android:layout_gravity="center">
 
-    <FrameLayout
-      android:id="@+id/lead"
-      android:layout_width="40dp"
-      android:layout_height="40dp"
-      android:background="@drawable/circle_accent">
-      <ImageView
-        android:id="@+id/lead_img"
-        android:layout_width="22dp"
-        android:layout_height="22dp"
-        android:layout_gravity="center"
-        android:src="@drawable/ic_punch" />
-    </FrameLayout>
+    <ImageView
+      android:id="@+id/pill_bg"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:scaleType="fitXY"
+      android:src="@drawable/tint_pill" />
 
     <LinearLayout
       android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:layout_marginStart="10dp"
-      android:layout_marginEnd="10dp"
-      android:orientation="vertical">
+      android:layout_height="match_parent"
+      android:gravity="center_vertical"
+      android:minWidth="150dp"
+      android:orientation="horizontal"
+      android:paddingStart="8dp"
+      android:paddingEnd="8dp">
 
-      <TextView
-        android:id="@+id/title"
+      <FrameLayout
+        android:id="@+id/lead"
+        android:layout_width="40dp"
+        android:layout_height="40dp">
+        <ImageView
+          android:id="@+id/lead_bg"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:scaleType="fitXY"
+          android:src="@drawable/tint_circle" />
+        <ImageView
+          android:id="@+id/lead_img"
+          android:layout_width="22dp"
+          android:layout_height="22dp"
+          android:layout_gravity="center"
+          android:src="@drawable/ic_punch" />
+      </FrameLayout>
+
+      <!-- weight=1: absorbs any spare width from the pill's minWidth, keeping the
+           action button at the right end of the pill -->
+      <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:maxLines="1"
-        android:text="Out 6:45 PM"
-        android:textColor="#8B93A1"
-        android:textSize="12sp" />
+        android:layout_weight="1"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="10dp"
+        android:orientation="vertical">
 
-      <Chronometer
-        android:id="@+id/chrono"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:fontFeatureSettings="tnum"
-        android:textColor="#F2F4F7"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
+        <TextView
+          android:id="@+id/title"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:maxLines="1"
+          android:text="Out 6:45 PM"
+          android:textColor="#8B93A1"
+          android:textSize="12sp" />
 
-      <TextView
-        android:id="@+id/value"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:maxLines="1"
-        android:text="1:35:46"
-        android:textColor="#F2F4F7"
-        android:textSize="18sp"
-        android:textStyle="bold" />
+        <Chronometer
+          android:id="@+id/chrono"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:fontFeatureSettings="tnum"
+          android:textColor="#F2F4F7"
+          android:textSize="18sp"
+          android:textStyle="bold"
+          android:visibility="gone" />
+
+        <TextView
+          android:id="@+id/value"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:maxLines="1"
+          android:text="1:35:46"
+          android:textColor="#F2F4F7"
+          android:textSize="18sp"
+          android:textStyle="bold" />
+      </LinearLayout>
+
+      <FrameLayout
+        android:id="@+id/action"
+        android:layout_width="40dp"
+        android:layout_height="40dp">
+        <ImageView
+          android:id="@+id/action_bg"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:scaleType="fitXY"
+          android:src="@drawable/tint_circle" />
+        <ImageView
+          android:id="@+id/action_img"
+          android:layout_width="20dp"
+          android:layout_height="20dp"
+          android:layout_gravity="center"
+          android:src="@drawable/ic_punch_out" />
+      </FrameLayout>
     </LinearLayout>
-
-    <FrameLayout
-      android:id="@+id/action"
-      android:layout_width="40dp"
-      android:layout_height="40dp"
-      android:background="@drawable/circle_secondary_dark">
-      <ImageView
-        android:id="@+id/action_img"
-        android:layout_width="20dp"
-        android:layout_height="20dp"
-        android:layout_gravity="center"
-        android:src="@drawable/ic_punch_out" />
-    </FrameLayout>
-  </LinearLayout>
+  </FrameLayout>
 </FrameLayout>

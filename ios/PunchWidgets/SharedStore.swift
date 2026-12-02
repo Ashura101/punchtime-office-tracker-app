@@ -60,19 +60,50 @@ enum SharedStore {
     }
   }
 
-  /// Mirrors expectedOut() in src/domain/time.ts.
-  static func expectedOut(_ today: [String: Any], now: Int64) -> Int64? {
+  /// Mirrors countFrom(): punch-in, or the shift start if early time doesn't count.
+  private static func countFrom(_ today: [String: Any]) -> Int64? {
     guard let pin = int(today["punchIn"]) else { return nil }
+    if let start = int(today["shiftStart"]), (today["earlyOvertime"] as? Bool) != true {
+      return max(pin, start)
+    }
+    return pin
+  }
+
+  /// Mirrors dueOut() in src/domain/time.ts: when the required work is done.
+  static func dueOut(_ today: [String: Any], now: Int64) -> Int64? {
+    guard let from = countFrom(today) else { return nil }
     let until = int(today["punchOut"]) ?? now
     let breaks = today["breaks"] as? [[String: Any]] ?? []
     let overrun = max(0, breakTotal(breaks, until: until) - (int(today["scheduledBreakSec"]) ?? 0))
-    return pin + (int(today["requiredSpanSec"]) ?? 0) + overrun
+    return from + (int(today["requiredSpanSec"]) ?? 0) + overrun
+  }
+
+  /// Mirrors expectedOut(): dueOut, floored at shiftStart + span when early punch-out is off.
+  static func expectedOut(_ today: [String: Any], now: Int64) -> Int64? {
+    guard let due = dueOut(today, now: now) else { return nil }
+    guard let start = int(today["shiftStart"]) else { return due }
+    return max(due, start + (int(today["requiredSpanSec"]) ?? 0))
+  }
+
+  private static func weekdayJSON(_ st: [String: Any]) -> [String: Any]? {
+    let idx = Calendar.current.component(.weekday, from: Date()) - 1 // 0 = Sunday
+    guard let arr = st["weekday"] as? [[String: Any]], idx < arr.count else { return nil }
+    return arr[idx]
   }
 
   private static func weekdayTarget(_ st: [String: Any]) -> (span: Int64, breaks: Int64) {
-    let idx = Calendar.current.component(.weekday, from: Date()) - 1 // 0 = Sunday
-    guard let arr = st["weekday"] as? [[String: Any]], idx < arr.count else { return (0, 0) }
-    return (int(arr[idx]["span"]) ?? 0, int(arr[idx]["breaks"]) ?? 0)
+    guard let w = weekdayJSON(st) else { return (0, 0) }
+    return (int(w["span"]) ?? 0, int(w["breaks"]) ?? 0)
+  }
+
+  /// Mirrors dayPolicy(): only present when early punch-out is off.
+  private static func applyPolicy(_ st: [String: Any], to rec: inout [String: Any]) {
+    guard let w = weekdayJSON(st), let start = int(w["start"]), (int(w["span"]) ?? 0) > 0 else { return }
+    let cal = Calendar.current
+    guard let at = cal.date(bySettingHour: Int(start / 3600), minute: Int(start % 3600 / 60), second: 0, of: Date())
+    else { return }
+    rec["shiftStart"] = Int64(at.timeIntervalSince1970)
+    rec["earlyOvertime"] = (w["earlyOT"] as? Bool) ?? false
   }
 
   // MARK: snapshot
@@ -88,9 +119,11 @@ enum SharedStore {
     var requiredSpan: TimeInterval = 0
     var worked: TimeInterval = 0
     var theme: String = "system"
+    /// When the required work is done; overtime counts from here.
+    var dueOut: Date?
 
     var overtime: TimeInterval {
-      guard let o = expectedOut else { return 0 }
+      guard let o = dueOut ?? expectedOut else { return 0 }
       return (punchOut ?? Date()).timeIntervalSince(o)
     }
   }
@@ -111,11 +144,12 @@ enum SharedStore {
     let breaks = t["breaks"] as? [[String: Any]] ?? []
     let open = breaks.last.flatMap { int($0["end"]) == nil ? int($0["start"]) : nil }
     let until = pout ?? n
-    let worked = TimeInterval(max(0, until - pin - breakTotal(breaks, until: until)))
+    let worked = TimeInterval(max(0, until - (countFrom(t) ?? pin) - breakTotal(breaks, until: until)))
     let phase: Phase = pout != nil ? .done : open != nil ? .onBreak : .working
     return Snap(
       phase: phase, punchIn: d(pin), punchOut: d(pout), expectedOut: d(expectedOut(t, now: n)),
-      breakStart: d(open), requiredSpan: required, worked: worked, theme: theme
+      breakStart: d(open), requiredSpan: required, worked: worked, theme: theme,
+      dueOut: d(dueOut(t, now: n))
     )
   }
 
@@ -132,7 +166,9 @@ enum SharedStore {
     }
     if today == nil {
       let w = weekdayTarget(st)
-      today = ["date": key, "breaks": [], "leave": "none", "requiredSpanSec": w.span, "scheduledBreakSec": w.breaks]
+      var rec: [String: Any] = ["date": key, "breaks": [], "leave": "none", "requiredSpanSec": w.span, "scheduledBreakSec": w.breaks]
+      applyPolicy(st, to: &rec)
+      today = rec
     }
     guard var t = today else { return false }
     if int(t["punchIn"]) != nil && int(t["punchOut"]) == nil { return false }

@@ -1,22 +1,71 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAppStore } from '../store/useAppStore';
-import type { ThemePref, WeekSchedule } from '../domain/types';
+import type { ThemePref, WeekSchedule, WidgetStyle, WidgetTheme } from '../domain/types';
 import { duration, hmLabel, WEEKDAY_SHORT } from '../domain/format';
 import { Button, Card, Label, Row, Segmented, Stepper, Title } from '../components/ui';
 import { ScheduleEditor } from '../components/ScheduleEditor';
 import { ChevronIcon } from '../components/Icons';
 import { space, useTheme } from '../theme';
 import type { RootStack } from '../navigation';
+import { KEYS, readJSON, type WallpaperInfo, type WallpaperSource } from '../native/sharedStore';
 
 const THEMES: { value: ThemePref; label: string }[] = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
 ];
+
+const IS_ANDROID = Platform.OS === 'android';
+
+const WIDGET_THEMES: { value: WidgetTheme; label: string }[] = [
+  ...THEMES,
+  ...(IS_ANDROID ? [{ value: 'wallpaper' as const, label: 'Wallpaper' }] : []),
+];
+
+const WIDGET_STYLES: { value: WidgetStyle; label: string }[] = [
+  { value: 'solid', label: 'Solid' },
+  { value: 'glass', label: 'Glass' },
+  { value: 'frosted', label: 'Frosted' },
+  { value: 'outline', label: 'Outline' },
+  { value: 'minimal', label: 'Minimal' },
+];
+
+const SOURCE_LABEL: Record<WallpaperSource['source'], string> = {
+  samsung: 'Samsung colours',
+  lock: 'lock-screen wallpaper',
+  home: 'home-screen wallpaper',
+  palette: 'system colour palette',
+  none: 'nothing (using System)',
+};
+
+/** Reads what the widgets used for "Wallpaper" colours; they write it while re-rendering. */
+function useWallpaperInfo(active: boolean, deps: unknown[]): WallpaperInfo | null {
+  const [info, setInfo] = useState<WallpaperInfo | null>(null);
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+    // Widgets re-render asynchronously after a settings change.
+    const read = () => setInfo(readJSON<WallpaperInfo>(KEYS.wallpaperInfo));
+    read();
+    const t = setTimeout(read, 800);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, ...deps]);
+  return active ? info : null;
+}
+
+const STYLE_HINT: Record<WidgetStyle, string> = {
+  solid: 'Opaque background. Easiest to read.',
+  glass: 'See-through background tinted with the widget colours.',
+  frosted: 'Milky see-through fill with a bright rim.',
+  outline: 'Thin border, no fill. With Wallpaper colours, the border takes the wallpaper colour.',
+  minimal: 'Text and icons only, with a soft shadow. Blends in like the clock.',
+};
 
 export function SettingsScreen() {
   const c = useTheme();
@@ -26,6 +75,9 @@ export function SettingsScreen() {
 
   const workdays = ([1, 2, 3, 4, 5, 6, 0] as const).filter(d => schedule[d].enabled);
   const first = workdays[0] != null ? schedule[workdays[0]] : null;
+  const wpInfo = useWallpaperInfo(IS_ANDROID && settings.widgetTheme === 'wallpaper', [
+    settings.widgetStyle,
+  ]);
 
   return (
     <ScrollView
@@ -92,14 +144,105 @@ export function SettingsScreen() {
       </Card>
 
       <Card style={{ gap: space(3) }}>
+        <Label style={{ marginBottom: 0 }}>Arriving early</Label>
+        <Row style={styles.between}>
+          <Text style={[styles.lbl, styles.flex, { color: c.text }]}>Arriving early lets me leave early</Text>
+          <Switch
+            value={settings.earlyLeave}
+            onValueChange={earlyLeave => updateSettings({ earlyLeave })}
+            trackColor={{ true: c.accent, false: c.surfaceAlt }}
+          />
+        </Row>
+        <Text style={{ color: c.textDim, lineHeight: 19 }}>
+          {settings.earlyLeave
+            ? `Punch in 15 min early and your punch-out moves 15 min earlier${first ? ` (before ${hmLabel(first.end)})` : ''}.`
+            : `Punch-out is never before your shift end${first ? ` (${hmLabel(first.end)})` : ''}, even if you arrive early. Arriving late still pushes it later. Leave moves it earlier.`}
+        </Text>
+        {!settings.earlyLeave && (
+          <>
+            <Row style={[styles.between, { marginTop: space(2) }]}>
+              <Text style={[styles.lbl, styles.flex, { color: c.text }]}>Count early arrival as overtime</Text>
+              <Switch
+                value={settings.earlyOvertime}
+                onValueChange={earlyOvertime => updateSettings({ earlyOvertime })}
+                trackColor={{ true: c.accent, false: c.surfaceAlt }}
+              />
+            </Row>
+            <Text style={{ color: c.textDim, lineHeight: 19 }}>
+              {settings.earlyOvertime
+                ? 'Time before your shift starts is added to your worked time and overtime.'
+                : 'Worked time starts at your shift start, not when you punch in early.'}
+            </Text>
+          </>
+        )}
+      </Card>
+
+      <Card style={{ gap: space(3) }}>
         <Label style={{ marginBottom: 0 }}>App theme</Label>
         <Segmented value={settings.theme} options={THEMES} onChange={theme => updateSettings({ theme })} />
-        <Label style={{ marginBottom: 0, marginTop: space(2) }}>Widget theme</Label>
+      </Card>
+
+      <Card style={{ gap: space(3) }}>
+        <Label style={{ marginBottom: 0 }}>Widget colours</Label>
         <Segmented
           value={settings.widgetTheme}
-          options={THEMES}
+          options={WIDGET_THEMES}
           onChange={widgetTheme => updateSettings({ widgetTheme })}
         />
+        {settings.widgetTheme === 'wallpaper' && (
+          <Text style={{ color: c.textDim, lineHeight: 19 }}>
+            Lock-screen widgets take their colours and text contrast from the lock-screen wallpaper, home-screen widgets from the home wallpaper. After changing a wallpaper, open PunchTime once to update the widgets.
+          </Text>
+        )}
+        {wpInfo && (
+          <Text style={{ color: c.textDim, lineHeight: 19 }}>
+            {(['lock', 'home'] as const)
+              .filter(k => wpInfo[k]?.source)
+              .map(k => {
+                const w = wpInfo[k]!;
+                return `${k === 'lock' ? 'Lock screen' : 'Home screen'}: ${SOURCE_LABEL[w.source]}${
+                  w.color ? ` · ${w.color}` : ''
+                }${w.darkText != null ? ` · ${w.darkText ? 'dark' : 'light'} text` : ''}${
+                  w.notes.length ? `\n  Skipped: ${w.notes.join('; ')}` : ''
+                }`;
+              })
+              .join('\n')}
+          </Text>
+        )}
+        {IS_ANDROID && (
+          <>
+            <Label style={{ marginBottom: 0, marginTop: space(2) }}>Widget style</Label>
+            <Segmented
+              value={settings.widgetStyle}
+              options={WIDGET_STYLES}
+              onChange={widgetStyle => updateSettings({ widgetStyle })}
+            />
+            <Text style={{ color: c.textDim, lineHeight: 19 }}>{STYLE_HINT[settings.widgetStyle]}</Text>
+            {settings.widgetStyle === 'glass' && (
+              <Row style={styles.between}>
+                <Text style={[styles.lbl, { color: c.text }]}>Opacity</Text>
+                <Stepper
+                  value={settings.widgetOpacity}
+                  onChange={widgetOpacity => updateSettings({ widgetOpacity })}
+                  step={10}
+                  min={10}
+                  max={90}
+                  format={v => `${v}%`}
+                />
+              </Row>
+            )}
+            {settings.widgetStyle === 'frosted' && settings.widgetTheme === 'wallpaper' && (
+              <Row style={styles.between}>
+                <Text style={[styles.lbl, styles.flex, { color: c.text }]}>Tint with wallpaper colour</Text>
+                <Switch
+                  value={settings.widgetFrostedTint}
+                  onValueChange={widgetFrostedTint => updateSettings({ widgetFrostedTint })}
+                  trackColor={{ true: c.accent, false: c.surfaceAlt }}
+                />
+              </Row>
+            )}
+          </>
+        )}
       </Card>
 
       <Card>
@@ -148,4 +291,5 @@ export function ScheduleScreen({ navigation }: NativeStackScreenProps<RootStack,
 const styles = StyleSheet.create({
   between: { justifyContent: 'space-between' },
   lbl: { fontSize: 16, fontWeight: '500' },
+  flex: { flex: 1, marginRight: space(3) },
 });

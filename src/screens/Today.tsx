@@ -18,6 +18,7 @@ import {
   expectedOut,
   isOnBreak,
   leaveReductionSec,
+  liveOvertimeSec,
   needsFix,
   overtimeSec,
   progress,
@@ -339,7 +340,7 @@ function RingCenter({
       return remaining != null && remaining < 0 ? (
         <View style={{ alignItems: 'center' }}>
           {sub('Overtime', c.success)}
-          {big(`+${countdown(-remaining)}`, c.success)}
+          {big(`+${countdown(Math.max(0, liveOvertimeSec(rec!, now) ?? -remaining))}`, c.success)}
           {sub("You're done for today")}
         </View>
       ) : (

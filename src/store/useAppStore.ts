@@ -8,7 +8,7 @@ import type {
   Weekday,
 } from '../domain/types';
 import {
-  dayTargets,
+  dayRules,
   expectedOut,
   isOnBreak,
   nowSec,
@@ -63,6 +63,9 @@ export const useAppStore = create<AppState>((set, get) => {
       today,
       weekday: weekdayTargets(schedule, settings),
       widgetTheme: settings.widgetTheme,
+      widgetStyle: settings.widgetStyle,
+      widgetOpacity: settings.widgetOpacity,
+      widgetFrostedTint: settings.widgetFrostedTint,
       updatedAt: nowSec(),
     };
     writeJSON(KEYS.state, shared);
@@ -73,7 +76,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
   const retarget = (rec: DayRecord, leave = rec.leave): DayRecord => {
     const { schedule, settings } = get();
-    const t = dayTargets(schedule[weekdayOf(rec.date)], leave, settings);
+    const t = dayRules(rec.date, schedule[weekdayOf(rec.date)], leave, settings);
     return finalize({ ...rec, leave, ...t });
   };
 
@@ -141,7 +144,9 @@ export const useAppStore = create<AppState>((set, get) => {
     updateSettings(patch) {
       set({ settings: { ...get().settings, ...patch } });
       const t = get().today;
-      if (t && ('shortLeaveMin' in patch || 'halfDayMin' in patch)) {
+      const affectsToday = ['shortLeaveMin', 'halfDayMin', 'earlyLeave', 'earlyOvertime']
+        .some(k => k in patch);
+      if (t && affectsToday) {
         set({ today: retarget(t) });
       }
       persist();
@@ -219,7 +224,7 @@ export const useAppStore = create<AppState>((set, get) => {
         date,
         breaks: [],
         leave,
-        ...dayTargets(schedule[weekdayOf(date)], leave, settings),
+        ...dayRules(date, schedule[weekdayOf(date)], leave, settings),
       };
     },
 

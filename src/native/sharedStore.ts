@@ -6,7 +6,19 @@ export const KEYS = {
   archive: 'archive', // DayRecord[] — widgets append stale "today" here on rollover
   history: 'history', // Record<date, DayRecord> — app only
   config: 'config', // { settings, schedule } — app only
+  wallpaperInfo: 'wallpaperInfo', // WallpaperInfo — written by the Android widgets
 } as const;
+
+/** Where the Android widgets got their "Wallpaper" colours from, per screen (diagnostics). */
+export type WallpaperInfo = Partial<Record<'lock' | 'home', WallpaperSource>>;
+
+export interface WallpaperSource {
+  source: 'samsung' | 'lock' | 'home' | 'palette' | 'none';
+  /** Why earlier sources were skipped, e.g. "lock: no colours". */
+  notes: string[];
+  color?: string;
+  darkText?: boolean;
+}
 
 // In-memory fallback for tests / if the native module is missing.
 const mem = new Map<string, string>();

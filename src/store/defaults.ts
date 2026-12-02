@@ -6,6 +6,11 @@ export const DEFAULT_SETTINGS: Settings = {
   halfDayMin: null, // null = half of that day's shift
   theme: 'system',
   widgetTheme: 'system',
+  widgetStyle: 'solid',
+  widgetOpacity: 60,
+  widgetFrostedTint: false,
+  earlyLeave: true,
+  earlyOvertime: true,
 };
 
 export const DEFAULT_DAY: DaySchedule = {

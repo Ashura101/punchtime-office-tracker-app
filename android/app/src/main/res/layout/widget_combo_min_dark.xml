@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERATED from widget_combo.xml by scripts/gen_widget_layouts.py: do not edit. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent">
+
+  <ImageView
+    android:id="@+id/card_bg"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:scaleType="fitXY"
+    android:src="@drawable/tint_card" />
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+      android:shadowColor="#B3FFFFFF"
+      android:shadowDy="1"
+      android:shadowRadius="6"
+      android:id="@+id/label"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="Remaining"
+      android:textAllCaps="true"
+      android:letterSpacing="0.06"
+      android:textColor="#69707D"
+      android:textSize="11sp"
+      android:textStyle="bold" />
+
+    <Chronometer
+      android:shadowColor="#B3FFFFFF"
+      android:shadowDy="1"
+      android:shadowRadius="6"
+      android:id="@+id/chrono"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
+      android:fontFeatureSettings="tnum"
+      android:textColor="#101318"
+      android:textSize="30sp"
+      android:textStyle="bold"
+      android:visibility="gone" />
+
+    <TextView
+      android:shadowColor="#B3FFFFFF"
+      android:shadowDy="1"
+      android:shadowRadius="6"
+      android:id="@+id/big"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
+      android:maxLines="1"
+      android:text="9h 15m"
+      android:textColor="#101318"
+      android:textSize="28sp"
+      android:textStyle="bold" />
+
+    <ProgressBar
+      android:id="@+id/progress"
+      style="?android:attr/progressBarStyleHorizontal"
+      android:layout_width="match_parent"
+      android:layout_height="6dp"
+      android:layout_marginTop="8dp"
+      android:max="100"
+      android:progress="40"
+      android:progressDrawable="@drawable/widget_progress_mono_dark" />
+
+    <TextView
+      android:shadowColor="#B3FFFFFF"
+      android:shadowDy="1"
+      android:shadowRadius="6"
+      android:id="@+id/sub"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="8dp"
+      android:maxLines="1"
+      android:text="Out 6:45 PM"
+      android:textColor="#69707D"
+      android:textSize="13sp" />
+
+    <!-- spacer: RemoteViews doesn't allow a plain View -->
+    <FrameLayout
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1" />
+
+    <FrameLayout
+      android:id="@+id/action"
+      android:layout_width="match_parent"
+      android:layout_height="40dp">
+      <ImageView
+        android:id="@+id/action_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/tint_pill" />
+      <TextView
+        android:shadowColor="#B3FFFFFF"
+        android:shadowDy="1"
+        android:shadowRadius="6"
+        android:id="@+id/action_text"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:text="Punch in"
+        android:textColor="#FFFFFF"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+    </FrameLayout>
+  </LinearLayout>
+
+  <FrameLayout
+    android:id="@+id/flash"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:visibility="gone">
+
+    <ImageView
+      android:id="@+id/flash_bg"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:scaleType="fitXY"
+      android:src="@drawable/tint_card" />
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:gravity="center"
+      android:orientation="vertical">
+
+      <ImageView
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:src="@drawable/ic_check" />
+
+      <TextView
+        android:shadowColor="#B3FFFFFF"
+        android:shadowDy="1"
+        android:shadowRadius="6"
+        android:id="@+id/flash_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="Punched in"
+        android:textColor="#FFFFFF"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+      <TextView
+        android:shadowColor="#B3FFFFFF"
+        android:shadowDy="1"
+        android:shadowRadius="6"
+        android:id="@+id/flash_sub"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Out 6:45 PM"
+        android:textColor="#D9E4FF"
+        android:textSize="13sp" />
+    </LinearLayout>
+  </FrameLayout>
+</FrameLayout>

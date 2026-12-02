@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAppStore } from '../store/useAppStore';
-import { dayTargets, expectedOut, overtimeSec, workedSec, nowSec } from '../domain/time';
+import { dayRules, expectedOut, overtimeSec, workedSec, nowSec } from '../domain/time';
 import { clock, dateKey, duration, epochAt, keyToDate } from '../domain/format';
 import type { DayRecord, LeaveType, Weekday } from '../domain/types';
 import { Button, Card, Label, Row, Segmented, TimeField } from '../components/ui';
@@ -45,7 +45,7 @@ export function DayEditScreen({ route, navigation }: NativeStackScreenProps<Root
 
   const setLeave = (leave: LeaveType) => {
     const day = store.schedule[keyToDate(date).getDay() as Weekday];
-    setRec(r => ({ ...r, leave, ...dayTargets(day, leave, store.settings) }));
+    setRec(r => ({ ...r, leave, ...dayRules(date, day, leave, store.settings) }));
   };
 
   const now = nowSec();

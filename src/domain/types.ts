@@ -22,6 +22,12 @@ export type LeaveType = 'none' | 'short' | 'half' | 'full';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 
+/** Widget colours: a fixed theme, or picked from the lock-screen wallpaper (Android). */
+export type WidgetTheme = ThemePref | 'wallpaper';
+
+/** Widget background style (Android; iOS styles its widgets itself). */
+export type WidgetStyle = 'solid' | 'glass' | 'frosted' | 'outline' | 'minimal';
+
 export interface Settings {
   onboarded: boolean;
   /** Short leave length in minutes (default 120). */
@@ -29,7 +35,16 @@ export interface Settings {
   /** Half-day leave length in minutes. null = half of that day's shift span. */
   halfDayMin: number | null;
   theme: ThemePref;
-  widgetTheme: ThemePref;
+  widgetTheme: WidgetTheme;
+  widgetStyle: WidgetStyle;
+  /** Background opacity (%) for the Glass style. */
+  widgetOpacity: number;
+  /** Frosted style: tint the milky fill with the wallpaper colour. */
+  widgetFrostedTint: boolean;
+  /** Arriving early lets you leave early (punch-out = punch-in + shift). */
+  earlyLeave: boolean;
+  /** With earlyLeave off: time before the scheduled start counts as overtime. */
+  earlyOvertime: boolean;
 }
 
 /** Epoch seconds. */
@@ -56,6 +71,13 @@ export interface DayRecord {
   /** Scheduled break total; only actual breaks beyond this push punch-out later. */
   scheduledBreakSec: number;
   expectedOut?: Epoch;
+  /**
+   * Scheduled start, set only when early punch-out is NOT allowed. Punch-out is
+   * then never before shiftStart + requiredSpanSec.
+   */
+  shiftStart?: Epoch;
+  /** With shiftStart: does time before it count as worked / overtime? */
+  earlyOvertime?: boolean;
   source?: 'app' | 'widget';
   note?: string;
 }
@@ -64,6 +86,9 @@ export interface DayRecord {
 export interface WeekdayTarget {
   span: number; // requiredSpanSec with no leave
   breaks: number; // scheduledBreakSec
+  /** Seconds after midnight of the scheduled start; only when early punch-out is off. */
+  start?: number;
+  earlyOT?: boolean;
 }
 
 /** Exactly what lives under the "state" key of the native shared store. */
@@ -71,6 +96,9 @@ export interface SharedState {
   version: 1;
   today: DayRecord | null;
   weekday: WeekdayTarget[]; // index = Weekday
-  widgetTheme: ThemePref;
+  widgetTheme: WidgetTheme;
+  widgetStyle: WidgetStyle;
+  widgetOpacity: number;
+  widgetFrostedTint: boolean;
   updatedAt: Epoch;
 }

@@ -10,6 +10,7 @@ import type {
   Weekday,
   WeekdayTarget,
 } from './types';
+import { epochAt } from './format';
 
 const DAY = 24 * 3600;
 
@@ -81,13 +82,47 @@ export function dayTargets(
   return { requiredSpanSec, scheduledBreakSec: Math.min(brk, requiredSpanSec) };
 }
 
+type PolicySettings = Pick<Settings, 'earlyLeave' | 'earlyOvertime'>;
+
+/**
+ * Early-arrival rules for a day. When early punch-out isn't allowed the record
+ * remembers the scheduled start, so the punch-out floor survives schedule edits.
+ */
+export function dayPolicy(
+  key: string,
+  day: DaySchedule,
+  requiredSpanSec: number,
+  settings: PolicySettings,
+): Pick<DayRecord, 'shiftStart' | 'earlyOvertime'> {
+  if (settings.earlyLeave || !day.enabled || requiredSpanSec <= 0) {
+    return { shiftStart: undefined, earlyOvertime: undefined };
+  }
+  return { shiftStart: epochAt(key, day.start), earlyOvertime: settings.earlyOvertime };
+}
+
+/** Targets + early-arrival policy: every field a new/retargeted record needs. */
+export function dayRules(
+  key: string,
+  day: DaySchedule,
+  leave: LeaveType,
+  settings: Pick<Settings, 'shortLeaveMin' | 'halfDayMin'> & PolicySettings,
+) {
+  const t = dayTargets(day, leave, settings);
+  return { ...t, ...dayPolicy(key, day, t.requiredSpanSec, settings) };
+}
+
 export function weekdayTargets(
   schedule: WeekSchedule,
   settings: Settings,
 ): WeekdayTarget[] {
   return ([0, 1, 2, 3, 4, 5, 6] as Weekday[]).map(w => {
     const t = dayTargets(schedule[w], 'none', settings);
-    return { span: t.requiredSpanSec, breaks: t.scheduledBreakSec };
+    const target: WeekdayTarget = { span: t.requiredSpanSec, breaks: t.scheduledBreakSec };
+    if (!settings.earlyLeave && t.requiredSpanSec > 0) {
+      target.start = hmToSec(schedule[w].start);
+      target.earlyOT = settings.earlyOvertime;
+    }
+    return target;
   });
 }
 
@@ -104,43 +139,78 @@ export function isOnBreak(rec: DayRecord | null | undefined): boolean {
 }
 
 /**
- * expectedOut = punchIn + requiredSpan + (break overrun beyond scheduled).
- * Taking a shorter break than scheduled does NOT pull punch-out earlier, so
- * people who never log breaks still get the right answer.
+ * When worked time starts counting: the punch-in, or the scheduled start if the
+ * day has a shiftStart and early arrival doesn't count.
  */
-export function expectedOut(rec: DayRecord, now: Epoch): Epoch | undefined {
+export function countFrom(rec: DayRecord): Epoch | undefined {
   if (rec.punchIn == null) {
     return undefined;
   }
-  const until = rec.punchOut ?? now;
-  const overrun = Math.max(
-    0,
-    breakTotalSec(rec.breaks, until) - rec.scheduledBreakSec,
-  );
-  return rec.punchIn + rec.requiredSpanSec + overrun;
+  return rec.shiftStart != null && !rec.earlyOvertime
+    ? Math.max(rec.punchIn, rec.shiftStart)
+    : rec.punchIn;
 }
 
-/** Seconds left until punch-out. Negative = already in overtime. */
+/**
+ * Taking a shorter break than scheduled does NOT pull punch-out earlier, so
+ * people who never log breaks still get the right answer.
+ */
+function overrunSec(rec: DayRecord, until: Epoch): number {
+  return Math.max(0, breakTotalSec(rec.breaks, until) - rec.scheduledBreakSec);
+}
+
+/**
+ * When the required work is done: countFrom + requiredSpan + break overrun.
+ * Overtime is measured from here.
+ */
+export function dueOut(rec: DayRecord, now: Epoch): Epoch | undefined {
+  const from = countFrom(rec);
+  if (from == null) {
+    return undefined;
+  }
+  return from + rec.requiredSpanSec + overrunSec(rec, rec.punchOut ?? now);
+}
+
+/**
+ * The punch-out time shown to the user: dueOut, but never before
+ * shiftStart + requiredSpan when early punch-out isn't allowed.
+ * e.g. 09:15–18:30 shift, in at 09:00 → 18:15 normally, 18:30 with the rule.
+ */
+export function expectedOut(rec: DayRecord, now: Epoch): Epoch | undefined {
+  const due = dueOut(rec, now);
+  if (due == null) {
+    return undefined;
+  }
+  return rec.shiftStart != null
+    ? Math.max(due, rec.shiftStart + rec.requiredSpanSec)
+    : due;
+}
+
+/** Seconds left until punch-out. Negative = already past it. */
 export function remainingSec(rec: DayRecord, now: Epoch): number | undefined {
   const out = expectedOut(rec, now);
   return out == null ? undefined : out - now;
 }
 
-/** Net worked seconds (actual breaks deducted). */
+/** Net worked seconds (actual breaks deducted, uncounted early time excluded). */
 export function workedSec(rec: DayRecord, now: Epoch): number {
-  if (rec.punchIn == null) {
+  const from = countFrom(rec);
+  if (from == null) {
     return 0;
   }
   const until = rec.punchOut ?? now;
-  return Math.max(
-    0,
-    until - rec.punchIn - breakTotalSec(rec.breaks, until),
-  );
+  return Math.max(0, until - from - breakTotalSec(rec.breaks, until));
+}
+
+/** Overtime so far for a day in progress (+) or time still owed (−). */
+export function liveOvertimeSec(rec: DayRecord, now: Epoch): number | undefined {
+  const due = dueOut(rec, now);
+  return due == null ? undefined : (rec.punchOut ?? now) - due;
 }
 
 /**
- * Overtime (+) / shortfall (−) for a finished day. Equivalent to
- * punchOut − expectedOut. Full-leave days with no punches count as 0.
+ * Overtime (+) / shortfall (−) for a finished day: punchOut − dueOut.
+ * Full-leave days with no punches count as 0.
  */
 export function overtimeSec(rec: DayRecord): number | undefined {
   if (rec.punchIn == null) {
@@ -149,7 +219,7 @@ export function overtimeSec(rec: DayRecord): number | undefined {
   if (rec.punchOut == null) {
     return undefined;
   }
-  return rec.punchOut - (expectedOut(rec, rec.punchOut) as number);
+  return rec.punchOut - (dueOut(rec, rec.punchOut) as number);
 }
 
 /** 0..1 progress of the work span. */
