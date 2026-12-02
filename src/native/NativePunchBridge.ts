@@ -23,6 +23,24 @@ export interface Spec extends TurboModule {
    * iOS renders the PDF and opens the Files export sheet.
    */
   exportPdf(fileName: string, html: string): Promise<boolean>;
+
+  /**
+   * JSON: { notifications: boolean, exactAlarms: boolean, canAddTile: boolean }.
+   * exactAlarms is always true on iOS and on Android < 12.
+   */
+  systemStatus(): string;
+  /** Open a system settings page: 'notifications' or 'exactAlarms'. */
+  openSystemSettings(kind: string): void;
+  /** iOS: ask for notification permission. Android resolves the current state (JS asks). */
+  requestNotifications(): Promise<boolean>;
+  /** Android 13+: ask the system to add the Quick Settings tile. Resolves true if added. */
+  requestAddTile(): Promise<boolean>;
+  /**
+   * Android: show or hide the Quick Settings tile. Hiding disables the tile service,
+   * which removes it from the panel; showing re-enables it and asks to add it (13+).
+   * Resolves whether the tile is in the panel afterwards.
+   */
+  setTileEnabled(enabled: boolean): Promise<boolean>;
 }
 
 export default TurboModuleRegistry.get<Spec>('NativePunchBridge');

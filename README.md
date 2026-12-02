@@ -36,6 +36,14 @@
     - In Wallpaper mode, each screen's widgets take their colours and text contrast from that screen's own wallpaper.
     - This includes Samsung's layered wallpapers.
   - **Battery:** close to zero. The countdown ticks on its own and the widget refreshes only at your punch-out time, every 30 min while you're working, and at midnight.
+- **Reminders.**
+  - "Time to punch out", with a Punch out button.
+  - "Forgot to punch in?"
+  - "Still punched in?"
+  - They work even if the app hasn't been opened all day.
+- **Punch without the app.**
+  - Android: a Quick Settings tile, which also works on the lock screen, plus long-press app shortcuts.
+  - iOS 18: a Control for Control Center, the Lock Screen buttons and the Action button, plus home-screen quick actions.
 - **Backup and export.**
   - Save a backup file anywhere and restore it on a new phone.
   - Export a timesheet as CSV or PDF for this month, last month or all time.

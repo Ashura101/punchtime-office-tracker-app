@@ -9,7 +9,7 @@ struct PunchInIntent: AppIntent {
 
   func perform() async throws -> some IntentResult {
     SharedStore.punchIn()
-    WidgetCenter.shared.reloadAllTimelines()
+    SharedStore.didChange()
     return .result()
   }
 }
@@ -21,7 +21,7 @@ struct PunchOutIntent: AppIntent {
 
   func perform() async throws -> some IntentResult {
     SharedStore.punchOut()
-    WidgetCenter.shared.reloadAllTimelines()
+    SharedStore.didChange()
     return .result()
   }
 }
@@ -32,7 +32,36 @@ struct EndBreakIntent: AppIntent {
 
   func perform() async throws -> some IntentResult {
     SharedStore.endBreak()
-    WidgetCenter.shared.reloadAllTimelines()
+    SharedStore.didChange()
+    return .result()
+  }
+}
+
+struct StartBreakIntent: AppIntent {
+  static var title: LocalizedStringResource = "Start Break"
+  static var openAppWhenRun: Bool = false
+
+  func perform() async throws -> some IntentResult {
+    SharedStore.startBreak()
+    SharedStore.didChange()
+    return .result()
+  }
+}
+
+/// The one-button action used by the Control: does whatever comes next.
+struct TogglePunchIntent: AppIntent {
+  static var title: LocalizedStringResource = "Punch In or Out"
+  static var description = IntentDescription("Punch in, punch out, or end your break.")
+  static var openAppWhenRun: Bool = false
+
+  func perform() async throws -> some IntentResult {
+    switch SharedStore.snapshot().phase {
+    case .idle, .leave: SharedStore.punchIn()
+    case .working: SharedStore.punchOut()
+    case .onBreak: SharedStore.endBreak()
+    case .done, .noSetup: break // nothing to do; the app handles resuming
+    }
+    SharedStore.didChange()
     return .result()
   }
 }

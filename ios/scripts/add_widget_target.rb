@@ -63,8 +63,9 @@ ext.build_configurations.each do |c|
   s['SWIFT_VERSION'] = '5.0'
   s['IPHONEOS_DEPLOYMENT_TARGET'] = '17.0'
   s['TARGETED_DEVICE_FAMILY'] = '1,2'
-  s['MARKETING_VERSION'] = '1.0'
-  s['CURRENT_PROJECT_VERSION'] = '1'
+  # Versions are owned by scripts/sync_version.js (npm version).
+  s['MARKETING_VERSION'] ||= '1.0'
+  s['CURRENT_PROJECT_VERSION'] ||= '1'
   s['SKIP_INSTALL'] = 'YES'
   s['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
   s['LD_RUNPATH_SEARCH_PATHS'] = ['$(inherited)', '@executable_path/Frameworks', '@executable_path/../../Frameworks']
@@ -72,6 +73,20 @@ ext.build_configurations.each do |c|
   team = app.build_configurations.find { |ac| ac.name == c.name }&.build_settings&.dig('DEVELOPMENT_TEAM')
   s['DEVELOPMENT_TEAM'] = team if team
 end
+
+# ── Swift sources added after the first setup (idempotent) ───────────────────
+# Extension-only files, and files compiled into BOTH the app and the extension
+# (the app punches from home-screen quick actions and schedules reminders too).
+widgets_group = proj.main_group.children.find { |g| g.respond_to?(:path) && g.path == 'PunchWidgets' }
+add_src = lambda do |name, targets|
+  ref = widgets_group.files.find { |r| r.path == name } || widgets_group.new_file(name)
+  targets.each do |t|
+    t.add_file_references([ref]) unless t.source_build_phase.files_references.include?(ref)
+  end
+end
+add_src.call('Controls.swift', [ext])
+add_src.call('Reminders.swift', [ext, app])
+add_src.call('SharedStore.swift', [ext, app])
 
 proj.save
 puts "✓ #{EXT_NAME} configured (app: #{APP_ID}, widget: #{APP_ID}.PunchWidgets)"

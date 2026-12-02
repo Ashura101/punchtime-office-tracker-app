@@ -10,6 +10,7 @@ import { Button, Card, Label, Row, Segmented, Stepper, Title } from '../componen
 import { ScheduleEditor } from '../components/ScheduleEditor';
 import { ChevronIcon } from '../components/Icons';
 import { showDialog } from '../components/Dialog';
+import { QuickPunchCard, RemindersCard } from '../components/SettingsCards';
 import { space, useTheme } from '../theme';
 import type { RootStack } from '../navigation';
 import { version as APP_VERSION } from '../../package.json';
@@ -196,6 +197,8 @@ export function SettingsScreen() {
         )}
       </Card>
 
+      <RemindersCard />
+
       <Card style={{ gap: space(3) }}>
         <Label style={{ marginBottom: 0 }}>App theme</Label>
         <Segmented value={settings.theme} options={THEMES} onChange={theme => updateSettings({ theme })} />
@@ -272,6 +275,8 @@ export function SettingsScreen() {
             : 'Home screen: long-press → Widgets → PunchTime. There are four: Remaining, Punch and Mini combo (compact 2×1 pills) and Combo (2×2 card).\n\nLock screen (Android 16 QPR2+ / One UI 8 where supported): long-press the lock screen → Add widgets. On Samsung, if PunchTime isn\'t listed, add it through Good Lock → LockStar → App widgets.\n\nTapping Punch punches you in right away. The app does not open, even on the lock screen.'}
         </Text>
       </Card>
+
+      <QuickPunchCard />
 
       <Button
         title="Reset all data"

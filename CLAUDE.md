@@ -164,6 +164,47 @@ Native code (Kotlin `PunchStore.kt`, Swift `SharedStore.swift`) mirrors **only**
   - **Refresh:** a wallpaper change shows up on the next widget refresh or when the app is opened. Watching for wallpaper changes would need a process that's always running, which goes against the battery goal.
 - Lock screen: Android 16 QPR2 / One UI 8 has native lock-screen widgets, hosted by `com.android.systemui`. On other Samsung setups, use Good Lock → LockStar.
 
+### Reminders, Quick Settings tile, shortcuts (Phase 2)
+All three live in native code and are driven by the shared state, so they also work after a widget punch with the app closed. The JS side only edits `settings.reminders`, which is mirrored into `SharedState.reminders`. `WeekdayTarget.begin` holds the scheduled start of each workday.
+- **Reminders**: "Time to punch out" at expectedOut; "Forgot to punch in?" at begin + `forgotInMin` on workdays with no punch; "Still punched in?" at expectedOut + 3h, capped at 23:45.
+  - **Android** (`widget/Reminders.kt`):
+    - `schedule()` runs from `WidgetUpdater.updateAll`.
+    - Each alarm only means "check now": `fire()` re-reads the state and posts only if the reminder still applies. For example, no punch-out reminder fires during a break.
+    - Notifications have Punch in / Punch out action buttons, which go to `PunchActionReceiver`.
+    - Alarms are exact if "Alarms & reminders" is allowed (`SCHEDULE_EXACT_ALARM`), otherwise allow-while-idle.
+    - Reminders that no longer apply are removed from the shade.
+    - `MY_PACKAGE_REPLACED`, boot and time changes reschedule them.
+  - **iOS** (`PunchWidgets/Reminders.swift`, compiled into both the app and the extension):
+    - Uses `UNCalendarNotificationTrigger`. iOS can't re-check the state when a notification fires, so `reschedule()` runs on every change via `SharedStore.didChange()` and on every widget timeline reload.
+    - "Forgot to punch in?" is queued 7 days ahead.
+- **Permission**: App.tsx asks once after onboarding (`settings.notifAsked`). On Android 13+ the request goes through `PermissionsAndroid`; on iOS through the bridge. Settings warns when notifications are off and links to the system page.
+- **Exact timing** (Android): without "Alarms & reminders", One UI gave allow-while-idle alarms a window of up to 33 minutes. The fallback is therefore `setWindow(…, 10 min)`. The app shows a one-time "Get reminders on time" dialog (`settings.exactAsked`), and shows it again when a reminder is switched on. It opens the system page; the user grants the permission there.
+- **Android Quick Settings tile** (`widget/PunchTileService.kt`):
+  - Tap actions: Punch in / Punch out / End break. In the done or no-setup state, a tap opens the app.
+  - It works on the lock screen.
+  - `updateAll` calls `requestListeningState`.
+  - Settings → Quick punch has a "Show in Quick Settings" switch.
+    - Off disables the `PunchTileService` component, and the system drops the tile from the panel.
+    - On re-enables it and calls `StatusBarManager.requestAddTileService` (13+).
+    - Whether the tile is in the panel is tracked in prefs (`punchtime_internal/tileAdded`) from `onTileAdded`, `onTileRemoved` and `onStartListening`. An "already added" result also counts.
+  - App shortcut icons must be untinted drawables (`shortcut_*.xml`). A tinted `Icon` throws "Icons with tints are not supported".
+  - `WidgetUpdater.updateAll` wraps the reminders, tile and shortcuts calls in `sideEffect {}`, so none of them can crash widget rendering.
+- **iOS Control** (`PunchWidgets/Controls.swift`, iOS 18+):
+  - A `ControlWidgetButton` that runs `TogglePunchIntent`.
+  - It's available in Control Center, as a Lock Screen button, and on the Action button.
+  - `SharedStore.didChange()` reloads the control.
+- **App shortcuts**:
+  - **Android** (`widget/Shortcuts.kt`):
+    - Dynamic shortcuts match the current state.
+    - `setDynamicShortcuts` is only called when the set changes, because it's rate-limited for background callers.
+    - Shortcuts open the invisible `ShortcutActivity`, which acts, shows a toast and finishes.
+  - **iOS**:
+    - `QuickActions` in `PunchWidgetReloader.swift` are updated on every app persist and handled in `SceneDelegate`.
+    - The punch happens before React reads the store.
+    - iOS always opens the app for a quick action.
+- New native `startBreak` in both `PunchStore.kt` and `SharedStore.swift`.
+- iOS project files: `ruby ios/scripts/add_widget_target.rb` adds new Swift files to the right targets. It's idempotent. Edit the list near its end when adding files.
+
 ### iOS widgets (`ios/PunchWidgets/`)
 - WidgetKit + App Intents (`openAppWhenRun = false`).
 - The countdown uses live `Text(date, style: .timer)` and `ProgressView(timerInterval:)`. Timelines reload only at midnight, plus an entry at expectedOut.
@@ -176,12 +217,13 @@ src/store/       useAppStore.ts (zustand), defaults.ts (Mon–Fri 09:15–18:30,
 src/native/      NativePunchBridge.ts (TurboModule spec), sharedStore.ts (keys, JSON helpers, WallpaperInfo)
 src/domain/      backup.ts (+ tests): backup files, CSV/PDF timesheets
 src/screens/     Onboarding, Today (ring + punch), History, DayEdit, Settings (+ ScheduleScreen), Data (backup & export)
-src/components/  ui.tsx (Button/Card/Segmented/Stepper/…), Dialog.tsx (themed popups), Ring.tsx (Reanimated), ScheduleEditor, Icons
+src/components/  ui.tsx (Button/Card/Segmented/Stepper/…), Dialog.tsx (themed popups), SettingsCards.tsx (Reminders, Quick punch), Ring.tsx (Reanimated), ScheduleEditor, Icons
 android/app/src/main/java/com/punchtime/
-  widget/        PunchStore.kt, WidgetUpdater.kt (providers + rendering), PunchActionReceiver.kt
+  widget/        PunchStore.kt, WidgetUpdater.kt (providers + rendering), PunchActionReceiver.kt,
+                 Reminders.kt, PunchTileService.kt, Shortcuts.kt (+ ShortcutActivity)
   bridge/        PunchBridgeModule.kt (+ package)
 ios/PunchTime/   RCTPunchBridge.mm, PunchWidgetReloader.swift, entitlements, LaunchScreen
-ios/PunchWidgets/ SharedStore.swift, Intents.swift, Provider.swift, Views.swift
+ios/PunchWidgets/ SharedStore.swift, Intents.swift, Provider.swift, Views.swift, Controls.swift (iOS 18), Reminders.swift
 scripts/         generate_icons.py, gen_widget_layouts.py, sync_version.js
 .github/workflows/ ci.yml (checks), release.yml (signed APK on v* tags)
 ```

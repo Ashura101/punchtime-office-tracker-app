@@ -28,6 +28,17 @@ export type WidgetTheme = ThemePref | 'wallpaper';
 /** Widget background style (Android; iOS styles its widgets itself). */
 export type WidgetStyle = 'solid' | 'glass' | 'frosted' | 'outline' | 'minimal';
 
+/** Reminder notifications. Scheduled natively, so they work while the app is closed. */
+export interface ReminderSettings {
+  /** "Time to punch out" at the punch-out time. */
+  leave: boolean;
+  /** "Forgot to punch in?" this many minutes after the shift start on workdays. */
+  forgotIn: boolean;
+  forgotInMin: number;
+  /** "Still punched in?" late in the evening if there's no punch-out. */
+  stillIn: boolean;
+}
+
 export interface Settings {
   onboarded: boolean;
   /** Short leave length in minutes (default 120). */
@@ -45,6 +56,11 @@ export interface Settings {
   earlyLeave: boolean;
   /** With earlyLeave off: time before the scheduled start counts as overtime. */
   earlyOvertime: boolean;
+  reminders: ReminderSettings;
+  /** Android: the notification permission prompt was shown once already. */
+  notifAsked?: boolean;
+  /** Android: the "Get reminders on time" (exact alarms) prompt was shown once already. */
+  exactAsked?: boolean;
   /** When the user last saved a backup file (epoch seconds). */
   lastBackupAt?: number;
 }
@@ -88,6 +104,8 @@ export interface DayRecord {
 export interface WeekdayTarget {
   span: number; // requiredSpanSec with no leave
   breaks: number; // scheduledBreakSec
+  /** Seconds after midnight of the scheduled start, on workdays (for reminders). */
+  begin?: number;
   /** Seconds after midnight of the scheduled start; only when early punch-out is off. */
   start?: number;
   earlyOT?: boolean;
@@ -102,5 +120,6 @@ export interface SharedState {
   widgetStyle: WidgetStyle;
   widgetOpacity: number;
   widgetFrostedTint: boolean;
+  reminders: ReminderSettings;
   updatedAt: Epoch;
 }

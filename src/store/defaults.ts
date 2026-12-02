@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS: Settings = {
   widgetFrostedTint: false,
   earlyLeave: true,
   earlyOvertime: true,
+  reminders: { leave: true, forgotIn: true, forgotInMin: 30, stillIn: true },
 };
 
 export const DEFAULT_DAY: DaySchedule = {

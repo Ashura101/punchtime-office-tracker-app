@@ -20,11 +20,15 @@ class PunchActionReceiver : BroadcastReceiver() {
   }
 
   override fun onReceive(ctx: Context, intent: Intent) {
+    Reminders.kindOf(intent.action)?.let {
+      Reminders.fire(ctx, it)
+      return
+    }
     val flash: String? = when (intent.action) {
       PUNCH_IN -> if (PunchStore.punchIn(ctx)) "Punched in" else null
       PUNCH_OUT -> if (PunchStore.punchOut(ctx)) "Punched out" else null
       END_BREAK -> if (PunchStore.endBreak(ctx)) "Back to work" else null
-      else -> null // REFRESH, TIME_SET, TIMEZONE_CHANGED, BOOT
+      else -> null // REFRESH, TIME_SET, TIMEZONE_CHANGED, BOOT, app updated
     }
     if (flash == null) {
       WidgetUpdater.updateAll(ctx)

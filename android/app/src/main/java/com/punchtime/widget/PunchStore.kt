@@ -212,6 +212,20 @@ object PunchStore {
     return true
   }
 
+  fun startBreak(ctx: Context): Boolean {
+    val st = state(ctx) ?: return false
+    val today = st.optJSONObject("today") ?: return false
+    if (today.optString("date") != todayKey() || today.long("punchIn") == null || today.long("punchOut") != null) return false
+    val breaks = today.optJSONArray("breaks") ?: JSONArray().also { today.put("breaks", it) }
+    if (breaks.length() > 0 && breaks.getJSONObject(breaks.length() - 1).long("end") == null) return false
+    val now = nowSec()
+    breaks.put(JSONObject().put("start", now))
+    today.put("expectedOut", expectedOut(today, now))
+    st.put("today", today)
+    save(ctx, st)
+    return true
+  }
+
   fun endBreak(ctx: Context): Boolean {
     val st = state(ctx) ?: return false
     val today = st.optJSONObject("today") ?: return false

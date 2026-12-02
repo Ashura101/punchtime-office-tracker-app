@@ -425,6 +425,19 @@ object WidgetUpdater {
     push(MiniComboWidget::class.java) { miniComboPill(ctx, snap, it, flash) }
     push(ComboWidget::class.java) { combo(ctx, snap, it, flash) }
     scheduleRefresh(ctx, snap)
+    // Everything else that mirrors the punch state.
+    // Each is isolated: a failure in one must never break widget rendering.
+    sideEffect("reminders") { Reminders.schedule(ctx, snap) }
+    sideEffect("tile") { PunchTileService.refresh(ctx) }
+    sideEffect("shortcuts") { Shortcuts.update(ctx, snap) }
+  }
+
+  private inline fun sideEffect(name: String, block: () -> Unit) {
+    try {
+      block()
+    } catch (e: Exception) {
+      android.util.Log.w("PunchTime", "updateAll: $name failed", e)
+    }
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────

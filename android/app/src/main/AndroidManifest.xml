@@ -2,6 +2,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Reminders: "Time to punch out", "Forgot to punch in?", "Still punched in?" -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Optional, user-granted on Android 13+: reminders on the minute instead of a few minutes late. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
       android:name=".MainApplication"
@@ -30,8 +34,30 @@
           <action android:name="android.intent.action.BOOT_COMPLETED" />
           <action android:name="android.intent.action.TIME_SET" />
           <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+          <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
         </intent-filter>
       </receiver>
+      <!-- Quick Settings tile: punch from the notification shade, also on the lock screen. -->
+      <service
+        android:name=".widget.PunchTileService"
+        android:label="PunchTime"
+        android:icon="@drawable/ic_punch"
+        android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+        android:exported="true">
+        <intent-filter>
+          <action android:name="android.service.quicksettings.action.QS_TILE" />
+        </intent-filter>
+        <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+      </service>
+      <!-- Invisible: runs the long-press app shortcuts (Punch in, Start break, ...) and closes. -->
+      <activity
+        android:name=".widget.ShortcutActivity"
+        android:theme="@android:style/Theme.Translucent.NoTitleBar"
+        android:excludeFromRecents="true"
+        android:noHistory="true"
+        android:taskAffinity=""
+        android:exported="false" />
       <receiver android:name=".widget.RemainingWidget" android:label="Remaining time" android:exported="false">
         <intent-filter>
           <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

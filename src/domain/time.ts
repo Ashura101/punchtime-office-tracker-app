@@ -118,6 +118,9 @@ export function weekdayTargets(
   return ([0, 1, 2, 3, 4, 5, 6] as Weekday[]).map(w => {
     const t = dayTargets(schedule[w], 'none', settings);
     const target: WeekdayTarget = { span: t.requiredSpanSec, breaks: t.scheduledBreakSec };
+    if (t.requiredSpanSec > 0) {
+      target.begin = hmToSec(schedule[w].start);
+    }
     if (!settings.earlyLeave && t.requiredSpanSec > 0) {
       target.start = hmToSec(schedule[w].start);
       target.earlyOT = settings.earlyOvertime;

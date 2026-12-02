@@ -69,6 +69,7 @@ export const useAppStore = create<AppState>((set, get) => {
       widgetStyle: settings.widgetStyle,
       widgetOpacity: settings.widgetOpacity,
       widgetFrostedTint: settings.widgetFrostedTint,
+      reminders: settings.reminders,
       updatedAt: nowSec(),
     };
     writeJSON(KEYS.state, shared);
@@ -122,7 +123,11 @@ export const useAppStore = create<AppState>((set, get) => {
 
       set({
         hydrated: true,
-        settings: { ...DEFAULT_SETTINGS, ...config?.settings },
+        settings: {
+          ...DEFAULT_SETTINGS,
+          ...config?.settings,
+          reminders: { ...DEFAULT_SETTINGS.reminders, ...config?.settings?.reminders },
+        },
         schedule: config?.schedule ?? defaultSchedule(),
         history,
         today,
@@ -253,6 +258,7 @@ export const useAppStore = create<AppState>((set, get) => {
         settings: {
           ...DEFAULT_SETTINGS,
           ...b.settings,
+          reminders: { ...DEFAULT_SETTINGS.reminders, ...b.settings.reminders },
           onboarded: true,
           // The file is written before lastBackupAt is saved, so it never contains its own date.
           lastBackupAt: Math.max(

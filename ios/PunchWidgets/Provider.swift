@@ -32,6 +32,8 @@ struct PunchProvider: TimelineProvider {
     let now = Date()
     let snap = SharedStore.snapshot()
     var entries: [PunchEntry] = []
+    // Runs at least at midnight: keeps the reminder queue (e.g. "Forgot to punch in?") current.
+    Reminders.reschedule()
 
     // Fresh punch-in → brief confirmation, then the normal state.
     if snap.phase == .working, let pin = snap.punchIn, now.timeIntervalSince(pin) < confirmWindow {

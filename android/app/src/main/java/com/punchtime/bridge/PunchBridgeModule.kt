@@ -1,6 +1,17 @@
 package com.punchtime.bridge
 
 import android.app.Activity
+import android.app.AlarmManager
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
+import com.punchtime.R
+import com.punchtime.widget.PunchTileService
+import org.json.JSONObject
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -135,6 +146,88 @@ class PunchBridgeModule(ctx: ReactApplicationContext) : NativePunchBridgeSpec(ct
       } catch (e: Exception) {
         promise.reject("pdf_error", e.message ?: "Couldn't create the PDF.", e)
       }
+    }
+  }
+
+  // ---- System status (Settings → Reminders / Quick Settings) ------------------
+
+  override fun systemStatus(): String {
+    val ctx = reactApplicationContext
+    val am = ctx.getSystemService(AlarmManager::class.java)
+    return JSONObject()
+      .put("notifications", NotificationManagerCompat.from(ctx).areNotificationsEnabled())
+      .put("exactAlarms", Build.VERSION.SDK_INT < 31 || am?.canScheduleExactAlarms() == true)
+      .put("canAddTile", Build.VERSION.SDK_INT >= 33)
+      .put("tileAdded", tileEnabled() && PunchTileService.isAdded(ctx))
+      .toString()
+  }
+
+  override fun openSystemSettings(kind: String) {
+    val ctx = reactApplicationContext
+    val intent = when {
+      kind == "exactAlarms" && Build.VERSION.SDK_INT >= 31 ->
+        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))
+      Build.VERSION.SDK_INT >= 26 ->
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+      else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+    }
+    try {
+      (ctx.currentActivity ?: ctx).startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Exception) {
+      ctx.startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      )
+    }
+  }
+
+  override fun requestNotifications(promise: Promise) {
+    promise.resolve(NotificationManagerCompat.from(reactApplicationContext).areNotificationsEnabled())
+  }
+
+  private fun tileComponent() = ComponentName(reactApplicationContext, PunchTileService::class.java)
+
+  private fun tileEnabled() =
+    reactApplicationContext.packageManager.getComponentEnabledSetting(tileComponent()) !=
+      PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+
+  override fun setTileEnabled(enabled: Boolean, promise: Promise) {
+    val pm = reactApplicationContext.packageManager
+    pm.setComponentEnabledSetting(
+      tileComponent(),
+      if (enabled) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+      PackageManager.DONT_KILL_APP,
+    )
+    if (!enabled) {
+      // A disabled tile service is dropped from the panel by the system.
+      PunchTileService.setAdded(reactApplicationContext, false)
+      promise.resolve(false)
+      return
+    }
+    requestAddTile(promise)
+  }
+
+  override fun requestAddTile(promise: Promise) {
+    if (Build.VERSION.SDK_INT < 33) {
+      promise.resolve(false)
+      return
+    }
+    val ctx = reactApplicationContext
+    val sbm = ctx.getSystemService(StatusBarManager::class.java)
+    if (sbm == null) {
+      promise.resolve(false)
+      return
+    }
+    sbm.requestAddTileService(
+      ComponentName(ctx, PunchTileService::class.java),
+      "PunchTime",
+      Icon.createWithResource(ctx, R.drawable.ic_punch),
+      ctx.mainExecutor,
+    ) { result ->
+      val added = result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
+        result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED
+      if (added) PunchTileService.setAdded(ctx, true)
+      promise.resolve(added)
     }
   }
 

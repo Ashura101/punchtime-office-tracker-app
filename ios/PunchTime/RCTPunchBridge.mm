@@ -56,6 +56,60 @@ typedef NS_ENUM(NSInteger, PunchPickerMode) { PunchPickerSave, PunchPickerOpen }
   }
 }
 
+#pragma mark - System status
+
+/** Calls a class method on the Swift PunchWidgetReloader (looked up at runtime, see reloadWidgets). */
+static id PunchReloaderCall(NSString *selector)
+{
+  Class reloader = NSClassFromString(@"PunchWidgetReloader");
+  SEL sel = NSSelectorFromString(selector);
+  return [reloader respondsToSelector:sel] ? reloader : nil;
+}
+
+- (NSString *)systemStatus
+{
+  Class reloader = PunchReloaderCall(@"notificationsEnabled");
+  BOOL enabled = NO;
+  if (reloader) {
+    SEL sel = NSSelectorFromString(@"notificationsEnabled");
+    enabled = ((BOOL (*)(id, SEL))[reloader methodForSelector:sel])(reloader, sel);
+  }
+  return [NSString stringWithFormat:@"{\"notifications\":%@,\"exactAlarms\":true,\"canAddTile\":false,\"tileAdded\":false}",
+                                    enabled ? @"true" : @"false"];
+}
+
+- (void)openSystemSettings:(NSString *)kind
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    NSURL *url = [NSURL URLWithString:UIApplicationOpenNotificationSettingsURLString];
+    [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+  });
+}
+
+- (void)requestNotifications:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  Class reloader = PunchReloaderCall(@"requestNotifications:");
+  if (!reloader) {
+    resolve(@NO);
+    return;
+  }
+  SEL sel = NSSelectorFromString(@"requestNotifications:");
+  void (^done)(BOOL) = ^(BOOL granted) {
+    resolve(@(granted));
+  };
+  ((void (*)(id, SEL, id))[reloader methodForSelector:sel])(reloader, sel, done);
+}
+
+- (void)requestAddTile:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  resolve(@NO); // Android only
+}
+
+- (void)setTileEnabled:(BOOL)enabled resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  resolve(@NO); // Android only
+}
+
 #pragma mark - Files
 
 /** Settles a picker that never reported back, then remembers the new promise. */

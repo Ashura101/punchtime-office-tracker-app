@@ -105,6 +105,8 @@ describe('weekday targets for widgets', () => {
     const w = weekdayTargets(defaultSchedule(), DEFAULT_SETTINGS);
     expect(w[1].span).toBe(T('18:30') - T('09:15'));
     expect(w[0].span).toBe(0);
+    expect(w[1].begin).toBe(T('09:15'));
+    expect(w[0].begin).toBeUndefined();
     expect(w[6].span).toBe(0);
   });
 });

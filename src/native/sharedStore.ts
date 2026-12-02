@@ -1,3 +1,4 @@
+import { PermissionsAndroid, Platform } from 'react-native';
 import NativePunchBridge from './NativePunchBridge';
 
 /** Keys inside the shared container. Must match Swift/Kotlin. */
@@ -18,6 +19,14 @@ export interface WallpaperSource {
   notes: string[];
   color?: string;
   darkText?: boolean;
+}
+
+export interface SystemStatus {
+  notifications: boolean;
+  exactAlarms: boolean;
+  canAddTile: boolean;
+  /** Android: the PunchTime tile is in the Quick Settings panel. */
+  tileAdded: boolean;
 }
 
 // In-memory fallback for tests / if the native module is missing.
@@ -64,4 +73,41 @@ export function exportPdf(fileName: string, html: string): Promise<boolean> {
   return NativePunchBridge
     ? NativePunchBridge.exportPdf(fileName, html)
     : Promise.reject(new Error('PDF export is not available.'));
+}
+
+export function systemStatus(): SystemStatus {
+  try {
+    const raw = NativePunchBridge?.systemStatus();
+    if (raw) {
+      return JSON.parse(raw) as SystemStatus;
+    }
+  } catch {}
+  return { notifications: true, exactAlarms: true, canAddTile: false, tileAdded: false };
+}
+
+export function openSystemSettings(kind: 'notifications' | 'exactAlarms'): void {
+  NativePunchBridge?.openSystemSettings(kind);
+}
+
+/** Shows the OS notification prompt (Android 13+ / iOS). Resolves whether notifications are on. */
+export async function requestNotifications(): Promise<boolean> {
+  if (!NativePunchBridge) {
+    return false;
+  }
+  if (Platform.OS === 'android') {
+    if (Number(Platform.Version) >= 33) {
+      const res = await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS');
+      return res === PermissionsAndroid.RESULTS.GRANTED;
+    }
+    return systemStatus().notifications;
+  }
+  return NativePunchBridge.requestNotifications();
+}
+
+export function setTileEnabled(enabled: boolean): Promise<boolean> {
+  return NativePunchBridge ? NativePunchBridge.setTileEnabled(enabled) : Promise.resolve(false);
+}
+
+export function requestAddTile(): Promise<boolean> {
+  return NativePunchBridge ? NativePunchBridge.requestAddTile() : Promise.resolve(false);
 }

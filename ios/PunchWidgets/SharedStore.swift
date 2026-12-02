@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 
 /// Reads/writes the JSON the RN app keeps in the App Group (see `SharedState`
 /// in src/domain/types.ts). Native code only punches in/out using the targets
@@ -205,6 +206,41 @@ enum SharedStore {
     st["today"] = t
     save(st)
     return true
+  }
+
+  @discardableResult
+  static func startBreak() -> Bool {
+    guard var st = state(), var t = st["today"] as? [String: Any],
+          t["date"] as? String == todayKey(), int(t["punchIn"]) != nil, int(t["punchOut"]) == nil
+    else { return false }
+    var breaks = t["breaks"] as? [[String: Any]] ?? []
+    if let last = breaks.last, int(last["end"]) == nil { return false }
+    let n = now()
+    breaks.append(["start": n])
+    t["breaks"] = breaks
+    t["expectedOut"] = expectedOut(t, now: n)
+    st["today"] = t
+    save(st)
+    return true
+  }
+
+  /// Seconds after midnight of `date`'s scheduled start, if that weekday is a workday.
+  static func shiftBegin(_ st: [String: Any], on date: Date) -> Date? {
+    let idx = Calendar.current.component(.weekday, from: date) - 1
+    guard let arr = st["weekday"] as? [[String: Any]], idx < arr.count,
+          let begin = int(arr[idx]["begin"]), (int(arr[idx]["span"]) ?? 0) > 0
+    else { return nil }
+    return Calendar.current.date(
+      bySettingHour: Int(begin / 3600), minute: Int(begin % 3600 / 60), second: 0, of: date)
+  }
+
+  /// Runs every side effect of a punch-state change made from Swift (intents, quick actions).
+  static func didChange() {
+    WidgetCenter.shared.reloadAllTimelines()
+    if #available(iOS 18.0, *) {
+      ControlCenter.shared.reloadAllControls()
+    }
+    Reminders.reschedule()
   }
 
   @discardableResult
