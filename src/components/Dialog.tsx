@@ -2,11 +2,15 @@
  * Themed replacement for Alert.alert. Call `showDialog({...})` from anywhere;
  * <DialogHost /> (mounted once in App.tsx) renders the queue one at a time.
  *
- * It renders inside an RN <Modal>, so it also appears above native-stack modals
- * (e.g. the Edit day sheet on iOS).
+ * It renders inside an RN <Modal>. On iOS a <Modal> is presented by the view
+ * controller it is mounted in, and a controller that is already presenting a
+ * native-stack modal (e.g. the Edit day sheet) refuses: the dialog never shows,
+ * and the stuck modal then swallows every touch. So any screen shown with
+ * `presentation: 'modal'` mounts its own <DialogHost />; only the most recently
+ * mounted host renders, and the root host takes over again when it unmounts.
  */
-import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { create } from 'zustand';
 import { Button } from './ui';
@@ -28,24 +32,68 @@ export interface DialogOptions {
 
 interface DialogStore {
   queue: (DialogOptions & { id: number })[];
+  /** Mounted hosts, oldest first. Only the last one renders. */
+  hosts: number[];
 }
 
 let nextId = 1;
-const useDialogs = create<DialogStore>(() => ({ queue: [] }));
+let nextHostId = 1;
+const useDialogs = create<DialogStore>(() => ({ queue: [], hosts: [] }));
+
+/** iOS: an action waiting for the dialog's <Modal> to finish dismissing. */
+let pendingAction: (() => void) | undefined;
 
 export function showDialog(opts: DialogOptions): void {
   useDialogs.setState(s => ({ queue: [...s.queue, { ...opts, id: nextId++ }] }));
 }
 
-/** Closes the current dialog, then runs the button's action (which may open another). */
+/**
+ * Closes the current dialog, then runs the button's action (which may open another).
+ * On iOS, when this was the last dialog, the action waits for the <Modal> to finish
+ * dismissing, so an action that closes the screen (goBack) doesn't race it.
+ */
 function press(btn?: DialogButton) {
+  const last = useDialogs.getState().queue.length <= 1;
   useDialogs.setState(s => ({ queue: s.queue.slice(1) }));
-  btn?.onPress?.();
+  const action = btn?.onPress;
+  if (!action) {
+    return;
+  }
+  if (Platform.OS === 'ios' && last) {
+    pendingAction = action;
+  } else {
+    action();
+  }
+}
+
+function runPending() {
+  const action = pendingAction;
+  pendingAction = undefined;
+  action?.();
 }
 
 export function DialogHost() {
   const c = useTheme();
-  const current = useDialogs(s => s.queue[0]);
+  const hostId = useRef(0);
+  if (!hostId.current) {
+    hostId.current = nextHostId++;
+  }
+  useEffect(() => {
+    const id = hostId.current;
+    useDialogs.setState(s => ({ hosts: [...s.hosts, id] }));
+    return () => useDialogs.setState(s => ({ hosts: s.hosts.filter(h => h !== id) }));
+  }, []);
+  const active = useDialogs(s => s.hosts[s.hosts.length - 1] === hostId.current);
+  const queued = useDialogs(s => s.queue[0]);
+  const current = active ? queued : undefined;
+
+  // Fallback: if onDismiss doesn't arrive (e.g. the host unmounted), don't lose the action.
+  useEffect(() => {
+    if (!current && pendingAction) {
+      const t = setTimeout(runPending, 400);
+      return () => clearTimeout(t);
+    }
+  }, [current]);
   const buttons = current?.buttons?.length ? current.buttons : [{ text: 'OK' }];
   const cancel = buttons.find(b => b.style === 'cancel');
   // Back button / backdrop: the cancel button, or the only button.
@@ -59,6 +107,7 @@ export function DialogHost() {
       animationType="none"
       statusBarTranslucent
       navigationBarTranslucent
+      onDismiss={runPending}
       onRequestClose={() => {
         if (dismissible) {
           dismiss();

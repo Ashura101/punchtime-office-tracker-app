@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, usePreventRemove, type NavigationAction } from '@react-navigation/native';
+import Animated, { SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAppStore } from '../store/useAppStore';
 import type { ThemePref, WeekSchedule, WidgetStyle, WidgetTheme } from '../domain/types';
@@ -299,26 +300,86 @@ export function SettingsScreen() {
 
 export function ScheduleScreen({ navigation }: NativeStackScreenProps<RootStack, 'Schedule'>) {
   const c = useTheme();
+  const insets = useSafeAreaInsets();
   const saved = useAppStore(s => s.schedule);
   const save = useAppStore(s => s.saveSchedule);
   const [draft, setDraft] = useState<WeekSchedule>(saved);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  // Set once the user chose to leave (after Save or Discard); dispatched after the re-render,
+  // so the guard below is already off when the navigation runs.
+  const [exit, setExit] = useState<NavigationAction | null>(null);
+
+  usePreventRemove(dirty && !exit, ({ data }) =>
+    showDialog({
+      title: 'Save changes to your schedule?',
+      message: 'You applied changes that are not saved yet.',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Discard', style: 'destructive', onPress: () => setExit(data.action) },
+        {
+          text: 'Save',
+          onPress: () => {
+            save(draft);
+            setExit(data.action);
+          },
+        },
+      ],
+    }),
+  );
+  useEffect(() => {
+    if (exit) {
+      navigation.dispatch(exit);
+    }
+  }, [exit, navigation]);
+
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={{ padding: space(5), gap: space(4), paddingBottom: space(12) }}>
-      <ScheduleEditor value={draft} onChange={setDraft} />
-      <Button
-        big
-        title="Save schedule"
-        onPress={() => {
-          save(draft);
-          navigation.goBack();
-        }}
-      />
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <ScrollView
+        contentContainerStyle={{
+          padding: space(5),
+          gap: space(4),
+          paddingBottom: space(12) + (dirty ? SAVE_BAR_SPACE + insets.bottom : 0),
+        }}>
+        <ScheduleEditor value={draft} onChange={setDraft} unsaved={dirty} />
+      </ScrollView>
+      {dirty && (
+        <Animated.View
+          entering={SlideInDown.duration(220)}
+          exiting={SlideOutDown.duration(180)}
+          style={[
+            styles.saveBar,
+            {
+              backgroundColor: c.surface,
+              borderColor: c.border,
+              paddingBottom: space(3) + insets.bottom,
+            },
+          ]}>
+          <Text style={[styles.flex, { color: c.text, fontWeight: '600' }]}>Unsaved changes</Text>
+          <Button title="Discard" kind="secondary" onPress={() => setDraft(saved)} />
+          <Button title="Save" onPress={() => save(draft)} />
+        </Animated.View>
+      )}
+    </View>
   );
 }
+
+/** Room the floating save bar takes above the safe area, so the last row can scroll clear of it. */
+const SAVE_BAR_SPACE = 72;
 
 const styles = StyleSheet.create({
   between: { justifyContent: 'space-between' },
   lbl: { fontSize: 16, fontWeight: '500' },
   flex: { flex: 1, marginRight: space(3) },
+  saveBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(3),
+    paddingHorizontal: space(5),
+    paddingTop: space(3),
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
 });

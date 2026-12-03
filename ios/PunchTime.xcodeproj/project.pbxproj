@@ -19,13 +19,13 @@
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EE2CA45674006654EF /* SceneDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
-		8A597C1EE1D70A8BD2E1EC60 /* PunchWidgetReloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = C136A3248E1BEFA5ECFA1627 /* PunchWidgetReloader.swift */; };
+		8A597C1EE1D70A8BD2E1EC60 /* PunchTime/PunchWidgetReloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = C136A3248E1BEFA5ECFA1627 /* PunchTime/PunchWidgetReloader.swift */; };
 		99B44C3030F3D8F0B0879A9B /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 440755B9722A6BCE224E3592 /* Reminders.swift */; };
 		B1C3F805F24B9EFB1CDF09FD /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4F4F44B3C2502C6444653A5 /* SharedStore.swift */; };
 		CFC0172EBEDF32637F85B975 /* Controls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57EBD23878E0269CA7EC5FB7 /* Controls.swift */; };
 		DCB71EA1C1AA78F3D88AFEAF /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F855C112FFB56AA7F127D21 /* Intents.swift */; };
 		F1BE8F8FF36E134EF9498261 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4F4F44B3C2502C6444653A5 /* SharedStore.swift */; };
-		F69029427C34FEC73D21890F /* RCTPunchBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = 293E5D745F03048249947B44 /* RCTPunchBridge.mm */; };
+		F69029427C34FEC73D21890F /* PunchTime/RCTPunchBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = 293E5D745F03048249947B44 /* PunchTime/RCTPunchBridge.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -60,7 +60,7 @@
 		13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = PrivacyInfo.xcprivacy; path = PunchTime/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		16EB6251225C75C4F2F10EBC /* PunchWidgets.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = PunchWidgets.entitlements; sourceTree = "<group>"; };
 		276A72A1C0F0D6E87FD0BCFC /* Views.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Views.swift; sourceTree = "<group>"; };
-		293E5D745F03048249947B44 /* RCTPunchBridge.mm */ = {isa = PBXFileReference; includeInIndex = 1; path = PunchTime/RCTPunchBridge.mm; sourceTree = "<group>"; };
+		293E5D745F03048249947B44 /* PunchTime/RCTPunchBridge.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = PunchTime/RCTPunchBridge.mm; sourceTree = "<group>"; };
 		35874885750DD16BBA498177 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		3B4392A12AC88292D35C810B /* Pods-PunchTime.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-PunchTime.debug.xcconfig"; path = "Target Support Files/Pods-PunchTime/Pods-PunchTime.debug.xcconfig"; sourceTree = "<group>"; };
 		440755B9722A6BCE224E3592 /* Reminders.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Reminders.swift; sourceTree = "<group>"; };
@@ -72,10 +72,10 @@
 		761780EE2CA45674006654EF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = PunchTime/SceneDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = PunchTime/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		A1B61378A3C9C67D07C974D7 /* PunchWidgetsBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PunchWidgetsBundle.swift; sourceTree = "<group>"; };
-		C136A3248E1BEFA5ECFA1627 /* PunchWidgetReloader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PunchTime/PunchWidgetReloader.swift; sourceTree = "<group>"; };
+		C136A3248E1BEFA5ECFA1627 /* PunchTime/PunchWidgetReloader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PunchTime/PunchWidgetReloader.swift; sourceTree = "<group>"; };
 		D0853693779DF249DEDDC5E5 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		D4F4F44B3C2502C6444653A5 /* SharedStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SharedStore.swift; sourceTree = "<group>"; };
-		D7CF0E6AA32A6388E72E5EE7 /* PunchTime.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = PunchTime/PunchTime.entitlements; sourceTree = "<group>"; };
+		D7CF0E6AA32A6388E72E5EE7 /* PunchTime/PunchTime.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = PunchTime/PunchTime.entitlements; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F3C6F2820EA30176942F19CF /* PunchWidgetsExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PunchWidgetsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -109,9 +109,9 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
-				293E5D745F03048249947B44 /* RCTPunchBridge.mm */,
-				C136A3248E1BEFA5ECFA1627 /* PunchWidgetReloader.swift */,
-				D7CF0E6AA32A6388E72E5EE7 /* PunchTime.entitlements */,
+				293E5D745F03048249947B44 /* PunchTime/RCTPunchBridge.mm */,
+				C136A3248E1BEFA5ECFA1627 /* PunchTime/PunchWidgetReloader.swift */,
+				D7CF0E6AA32A6388E72E5EE7 /* PunchTime/PunchTime.entitlements */,
 			);
 			name = PunchTime;
 			sourceTree = "<group>";
@@ -147,7 +147,6 @@
 				57EBD23878E0269CA7EC5FB7 /* Controls.swift */,
 				440755B9722A6BCE224E3592 /* Reminders.swift */,
 			);
-			name = PunchWidgets;
 			path = PunchWidgets;
 			sourceTree = "<group>";
 		};
@@ -311,9 +310,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-PunchTime/Pods-PunchTime-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-PunchTime/Pods-PunchTime-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -350,9 +353,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-PunchTime/Pods-PunchTime-resources-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Copy Pods Resources";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-PunchTime/Pods-PunchTime-resources-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -368,8 +375,8 @@
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
 				761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */,
-				F69029427C34FEC73D21890F /* RCTPunchBridge.mm in Sources */,
-				8A597C1EE1D70A8BD2E1EC60 /* PunchWidgetReloader.swift in Sources */,
+				F69029427C34FEC73D21890F /* PunchTime/RCTPunchBridge.mm in Sources */,
+				8A597C1EE1D70A8BD2E1EC60 /* PunchTime/PunchWidgetReloader.swift in Sources */,
 				0979E6C7EC951ACB48542DBD /* Reminders.swift in Sources */,
 				B1C3F805F24B9EFB1CDF09FD /* SharedStore.swift in Sources */,
 			);
@@ -409,6 +416,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = PunchTime/PunchTime.entitlements;
 				CURRENT_PROJECT_VERSION = 10100;
+				DEVELOPMENT_TEAM = 352QN25L2J;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = PunchTime/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -440,6 +448,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = PunchTime/PunchTime.entitlements;
 				CURRENT_PROJECT_VERSION = 10100;
+				DEVELOPMENT_TEAM = 352QN25L2J;
 				INFOPLIST_FILE = PunchTime/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -469,6 +478,7 @@
 				CODE_SIGN_ENTITLEMENTS = PunchWidgets/PunchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 10100;
+				DEVELOPMENT_TEAM = 352QN25L2J;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PunchWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -495,6 +505,7 @@
 				CODE_SIGN_ENTITLEMENTS = PunchWidgets/PunchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 10100;
+				DEVELOPMENT_TEAM = 352QN25L2J;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PunchWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;

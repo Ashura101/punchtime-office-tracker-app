@@ -15,9 +15,12 @@ const ORDER: Weekday[] = [1, 2, 3, 4, 5, 6, 0]; // Mon-first
 export function ScheduleEditor({
   value,
   onChange,
+  unsaved,
 }: {
   value: WeekSchedule;
   onChange: (s: WeekSchedule) => void;
+  /** Settings only: the edits aren't stored yet, so say so under "Applied". */
+  unsaved?: boolean;
 }) {
   const c = useTheme();
   const [selected, setSelected] = useState<Weekday[]>(
@@ -143,6 +146,11 @@ export function ScheduleEditor({
           onPress={apply}
           style={{ marginTop: space(4) }}
         />
+        {applied && unsaved && (
+          <Text style={{ color: c.textDim, marginTop: space(2), textAlign: 'center' }}>
+            Applied. Tap Save at the bottom to keep it.
+          </Text>
+        )}
       </Card>
 
       <Card style={{ paddingVertical: space(2) }}>

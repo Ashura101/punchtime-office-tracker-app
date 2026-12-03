@@ -6,7 +6,7 @@ import { dayRules, expectedOut, overtimeSec, workedSec, nowSec } from '../domain
 import { clock, dateKey, duration, epochAt, keyToDate } from '../domain/format';
 import type { DayRecord, LeaveType, Weekday } from '../domain/types';
 import { Button, Card, Label, Row, Segmented, TimeField } from '../components/ui';
-import { showDialog } from '../components/Dialog';
+import { DialogHost, showDialog } from '../components/Dialog';
 import { space, useTheme } from '../theme';
 import type { RootStack } from '../navigation';
 
@@ -191,6 +191,8 @@ export function DayEditScreen({ route, navigation }: NativeStackScreenProps<Root
 
       <Button title="Save" onPress={save} big />
       {(existing || rec.punchIn != null) && <Button title="Delete day" kind="ghost" onPress={remove} />}
+      {/* This screen is a native modal on iOS: dialogs must be presented from inside it. */}
+      <DialogHost />
     </ScrollView>
   );
 }

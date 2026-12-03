@@ -23,6 +23,11 @@ npm version patch|minor|major   # bump version: package.json is the source, Andr
 # iOS
 cd ios && bundle exec pod install && cd .. && npm run ios
 cd ios && APP_BUNDLE_ID=com.you.punchtime ruby scripts/add_widget_target.rb   # re-wire widget target (idempotent)
+
+# iOS on the owner's iPhone (signed with the free Personal Team 352QN25L2J; installs expire after 7 days)
+xcodebuild -workspace ios/PunchTime.xcworkspace -scheme PunchTime -configuration Release -destination 'id=<udid>' -derivedDataPath ios/build/device -allowProvisioningUpdates build
+xcrun devicectl device install app --device <id> ios/build/device/Build/Products/Release-iphoneos/PunchTime.app
+xcrun devicectl device process launch --terminate-existing --device <id> com.punchtime.app   # ids: xcrun devicectl list devices
 ```
 
 Before declaring a change done, run all four checks: tests, tsc, eslint, and a Kotlin compile/assemble.
@@ -231,7 +236,7 @@ scripts/         generate_icons.py, gen_widget_layouts.py, sync_version.js
 ## Working conventions with this user
 - **Commit or push only when asked.** The user asks for it explicitly each time. Work goes straight onto `main` (remote: `github.com/Ashura101/punchtime-office-tracker-app`).
 - When the user asks a question and says "don't make changes", answer only.
-- **Never use `Alert.alert`.** Popups use the themed `showDialog({ title, message, buttons })` from `src/components/Dialog.tsx`. Its `<DialogHost />` is mounted in `App.tsx`. Button styles: `cancel` is secondary, `destructive` is red, `default` is primary.
+- **Never use `Alert.alert`.** Popups use the themed `showDialog({ title, message, buttons })` from `src/components/Dialog.tsx`. Its `<DialogHost />` is mounted in `App.tsx`. Any screen with `presentation: 'modal'` must mount its own `<DialogHost />` too: on iOS the root one can't present over a native modal, and the stuck modal then blocks all touches. Button styles: `cancel` is secondary, `destructive` is red, `default` is primary.
 - **Never use em dashes in text the app shows**: screens, widgets, notifications, exported files. Use commas, colons, full stops or "·".
 - After Android changes the user usually wants a new release APK, installed on the phone over adb when it's connected.
 - `test-media/` holds the user's screenshots and is gitignored. Read images from it when the user mentions them. To compare widget renders, crop the same region from each screenshot and lay the crops side by side.
