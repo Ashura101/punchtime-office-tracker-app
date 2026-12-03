@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -75,7 +76,12 @@ export function RootNavigator() {
         ) : (
           <>
             <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
-            <Stack.Screen name="DayEdit" component={DayEditScreen} options={{ presentation: 'modal', title: 'Edit day' }} />
+            <Stack.Screen
+              name="DayEdit"
+              component={DayEditScreen}
+              // iOS: a page sheet with the screen's own header (grabber + title), see DayEdit.
+              options={{ presentation: 'modal', title: 'Edit day', headerShown: Platform.OS !== 'ios' }}
+            />
             <Stack.Screen name="Schedule" component={ScheduleScreen} options={{ title: 'Work schedule' }} />
             <Stack.Screen name="Data" component={DataScreen} options={{ title: 'Backup & export' }} />
           </>

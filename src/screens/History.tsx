@@ -104,42 +104,49 @@ export function HistoryScreen() {
             <ChevronIcon color={c.text} />
           </Pressable>
         </View>
-        <View style={styles.grid}>
+        {/* Explicit week rows of flex:1 cells: percentage widths in a wrapping row
+            could round past the row width and push Sunday onto the next line. */}
+        <View style={styles.week}>
           {HEAD.map((h, i) => (
             <Text key={i} style={[styles.cell, styles.head, { color: c.textDim }]}>
               {h}
             </Text>
           ))}
-          {cells.map((d, i) => {
-            if (d == null) {
-              return <View key={i} style={styles.cell} />;
-            }
-            const k = `${prefix}-${String(d).padStart(2, '0')}`;
-            const dot = dotColor(all[k], todayKey, c);
-            const isToday = k === todayKey;
-            const future = k > todayKey;
-            return (
-              <Pressable
-                key={i}
-                style={styles.cell}
-                disabled={future}
-                onPress={() => nav.navigate('DayEdit', { date: k })}
-                accessibilityRole="button"
-                accessibilityLabel={keyToDate(k).toDateString()}>
-                <View
-                  style={[
-                    styles.dayNum,
-                    isToday && { borderColor: c.accent, borderWidth: 2 },
-                  ]}>
-                  <Text style={{ color: future ? c.textDim : c.text, fontWeight: isToday ? '800' : '500' }}>
-                    {d}
-                  </Text>
-                </View>
-                <View style={[styles.dot, { backgroundColor: dot ?? 'transparent' }]} />
-              </Pressable>
-            );
-          })}
         </View>
+        {Array.from({ length: cells.length / 7 }, (_, w) => (
+          <View key={w} style={styles.week}>
+            {cells.slice(w * 7, w * 7 + 7).map((d, j) => {
+              const i = w * 7 + j;
+              if (d == null) {
+                return <View key={i} style={styles.cell} />;
+              }
+              const k = `${prefix}-${String(d).padStart(2, '0')}`;
+              const dot = dotColor(all[k], todayKey, c);
+              const isToday = k === todayKey;
+              const future = k > todayKey;
+              return (
+                <Pressable
+                  key={i}
+                  style={styles.cell}
+                  disabled={future}
+                  onPress={() => nav.navigate('DayEdit', { date: k })}
+                  accessibilityRole="button"
+                  accessibilityLabel={keyToDate(k).toDateString()}>
+                  <View
+                    style={[
+                      styles.dayNum,
+                      isToday && { borderColor: c.accent, borderWidth: 2 },
+                    ]}>
+                    <Text style={{ color: future ? c.textDim : c.text, fontWeight: isToday ? '800' : '500' }}>
+                      {d}
+                    </Text>
+                  </View>
+                  <View style={[styles.dot, { backgroundColor: dot ?? 'transparent' }]} />
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
         <View style={styles.legend}>
           {[
             ['Overtime', c.success],
@@ -219,8 +226,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: space(3),
   },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 4 },
+  week: { flexDirection: 'row' },
+  cell: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 4 },
   head: { fontSize: 12, fontWeight: '700', textAlign: 'center' },
   dayNum: {
     width: 34,
