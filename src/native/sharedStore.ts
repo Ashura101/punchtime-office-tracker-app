@@ -27,6 +27,11 @@ export interface SystemStatus {
   canAddTile: boolean;
   /** Android: the PunchTime tile is in the Quick Settings panel. */
   tileAdded: boolean;
+  /**
+   * Android 16+: the user allows PunchTime's Live Updates (promoted notifications).
+   * iOS: Live Activities are allowed for PunchTime. Missing = can't tell (older OS).
+   */
+  liveUpdates?: boolean;
 }
 
 // In-memory fallback for tests / if the native module is missing.
@@ -85,7 +90,7 @@ export function systemStatus(): SystemStatus {
   return { notifications: true, exactAlarms: true, canAddTile: false, tileAdded: false };
 }
 
-export function openSystemSettings(kind: 'notifications' | 'exactAlarms'): void {
+export function openSystemSettings(kind: 'notifications' | 'exactAlarms' | 'liveUpdates'): void {
   NativePunchBridge?.openSystemSettings(kind);
 }
 

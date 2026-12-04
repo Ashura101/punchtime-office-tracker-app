@@ -57,6 +57,12 @@ export interface Settings {
   /** With earlyLeave off: time before the scheduled start counts as overtime. */
   earlyOvertime: boolean;
   reminders: ReminderSettings;
+  /**
+   * Live countdown while punched in: an Android Live Update notification (status bar chip,
+   * Now Bar), or an iOS Live Activity (Lock Screen, Dynamic Island). Default: on for Android,
+   * off for iOS (iOS ends a Live Activity after 8 hours, shorter than a full shift).
+   */
+  liveCountdown: boolean;
   /** Android: the notification permission prompt was shown once already. */
   notifAsked?: boolean;
   /** Android: the "Get reminders on time" (exact alarms) prompt was shown once already. */
@@ -121,5 +127,6 @@ export interface SharedState {
   widgetOpacity: number;
   widgetFrostedTint: boolean;
   reminders: ReminderSettings;
+  liveCountdown: boolean;
   updatedAt: Epoch;
 }

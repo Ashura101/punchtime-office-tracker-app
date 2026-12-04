@@ -159,6 +159,11 @@ Native code (Kotlin `PunchStore.kt`, Swift `SharedStore.swift`) mirrors **only**
   - Outline/ring drawables **must include `<solid android:color="#00000000"/>`**. Without it, GradientDrawable fills the shape solid as soon as a colour filter is set.
   - Minimal, Frosted and Outline use the `*_min_{light,dark}.xml` layouts, which add text shadows. RemoteViews can't set shadows at runtime. **These layouts are generated: edit the base layouts, then run `scripts/gen_widget_layouts.py`.**
   - The pill's text block has `layout_weight=1`, so any spare minWidth goes into the text and the action button stays at the right end.
+  - **Narrow slots** (2 cells of a 5-column OnePlus grid is ~118dp; the pill wants ~150dp):
+    - The countdown Chronometer auto-sizes in XML. It re-measures on every tick.
+    - Static TextViews don't re-measure, so XML auto-size left them clipped. `WidgetUpdater.fitText` instead shrinks the title and static value from `OPTION_APPWIDGET_MIN_WIDTH`, and drops AM/PM if the title still won't fit at 8sp.
+    - Lock-screen widgets are skipped, since their hosts don't report sizes reliably.
+    - Without this, the text wraps and its second line is cut off.
 - **"Wallpaper" colours**, one palette per screen:
   - **Telling lock from home:** One UI's lock screen reports `appWidgetCategory=1` (home), so the category is useless there. Samsung's launcher adds `hsMode` and `semHostType` to widget options and the lock screen doesn't. `screenOf()` uses this.
   - **Where the colours come from** (first that works):
@@ -210,7 +215,22 @@ All three live in native code and are driven by the shared state, so they also w
 - New native `startBreak` in both `PunchStore.kt` and `SharedStore.swift`.
 - iOS project files: `ruby ios/scripts/add_widget_target.rb` adds new Swift files to the right targets. It's idempotent. Edit the list near its end when adding files.
 
-### iOS widgets (`ios/PunchWidgets/`)
+### Live countdown (Phase 3)
+Driven by the shared state like the reminders, so widget, tile and shortcut punches start and stop it. `settings.liveCountdown` is mirrored into `SharedState.liveCountdown`. It defaults to on for Android and off for iOS, because iOS ends a Live Activity after 8 hours and a full shift is longer.
+- **Android** (`widget/LiveCountdown.kt`):
+  - One ongoing notification while working or on a break, refreshed from `WidgetUpdater.updateAll` (in `sideEffect {}`).
+  - It asks to be promoted to a Live Update (status bar chip, Now Bar) with the `Notification.EXTRA_REQUEST_PROMOTED_ONGOING` extra, plus `POST_PROMOTED_NOTIFICATIONS` in the manifest. androidx.core 1.18's `NotificationCompat` has no setter for it, nor for the chip text. The chip text goes on through `Notification.Builder.recoverBuilder(...).setShortCriticalText` (API 36).
+  - The time is a Chronometer: it counts down to expectedOut. The existing refresh alarm at expectedOut switches it to "Overtime", counting up.
+  - Buttons: Start break (new `PunchActionReceiver.START_BREAK`), End break, Punch out.
+  - If the user swipes it away, it stays hidden until the next punch-in (`punchtime_internal/liveDismissedFor`).
+  - Settings shows whether Live Updates are allowed (`systemStatus().liveUpdates`, Android 16 QPR1+) and links to the system page.
+- **iOS** (`PunchWidgets/LiveCountdown.swift` in both targets, `LiveActivityView.swift` in the extension):
+  - The punch intents are `LiveActivityIntent`s, and `Intents.swift` is compiled into the app too. iOS therefore runs them in the app's process in the background, the only place allowed to start or end an activity. They `await LiveCountdown.sync()`.
+  - `sync()` also runs from `PunchWidgetReloader.reloadAll` and quick actions. It returns early inside the extension.
+  - It won't restart an activity the user dismissed for the same punch-in. It does start a new one when the app is opened after iOS ended the old one at 8 hours.
+  - `NSSupportsLiveActivities` is set in the app's Info.plist.
+
+
 - WidgetKit + App Intents (`openAppWhenRun = false`).
 - The countdown uses live `Text(date, style: .timer)` and `ProgressView(timerInterval:)`. Timelines reload only at midnight, plus an entry at expectedOut.
 - iOS styles lock-screen widgets itself, so the style and Wallpaper colour options are Android-only. Settings hides them on iOS, and `wallpaper` falls back to system there.

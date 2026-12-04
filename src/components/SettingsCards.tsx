@@ -1,8 +1,10 @@
-/** Settings cards for Phase 2 features: reminders and quick punch shortcuts. */
+/** Settings cards for Phase 2-3 features: reminders, quick punch shortcuts and the live countdown. */
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { useAppStore } from '../store/useAppStore';
 import type { ReminderSettings } from '../domain/types';
+import { shiftSpanSec } from '../domain/time';
+import { duration } from '../domain/format';
 import { Button, Card, Label, Row, Stepper } from './ui';
 import { showDialog } from './Dialog';
 import { space, useTheme } from '../theme';
@@ -125,6 +127,83 @@ export function RemindersCard() {
             Without this, Android can deliver reminders up to 10 minutes late. Allow "Alarms & reminders" for PunchTime to get them on the minute.
           </Text>
           <Button title="Allow exact timing" kind="secondary" onPress={() => openSystemSettings('exactAlarms')} />
+        </View>
+      )}
+    </Card>
+  );
+}
+
+/** iOS ends a Live Activity this long after it starts. */
+const IOS_ACTIVITY_LIMIT_SEC = 8 * 3600;
+
+export function LiveCountdownCard() {
+  const c = useTheme();
+  const on = useAppStore(s => s.settings.liveCountdown);
+  const schedule = useAppStore(s => s.schedule);
+  const updateSettings = useAppStore(s => s.updateSettings);
+  const [status, refresh] = useSystemStatus();
+  const longest = Math.max(0, ...Object.values(schedule).filter(d => d.enabled).map(shiftSpanSec));
+
+  const toggle = async (v: boolean) => {
+    updateSettings({ liveCountdown: v });
+    if (v && IS_ANDROID && !status.notifications) {
+      await enableNotifications();
+      refresh();
+    }
+  };
+
+  return (
+    <Card style={{ gap: space(3) }}>
+      <Label style={{ marginBottom: 0 }}>{IS_ANDROID ? 'Live countdown' : 'Live Activity'}</Label>
+      <Row style={styles.between}>
+        <Text style={[styles.lbl, styles.flex, { color: c.text }]}>
+          {IS_ANDROID ? 'Show while punched in' : 'Show on Lock Screen'}
+        </Text>
+        <Switch value={on} onValueChange={toggle} trackColor={{ true: c.accent, false: c.surfaceAlt }} />
+      </Row>
+      <Text style={{ color: c.textDim, lineHeight: 19 }}>
+        {IS_ANDROID
+          ? 'A notification that counts down to your punch-out time while you work, with Punch out and break buttons. On Android 16 it also shows as a chip in the status bar and in the Now Bar.'
+          : 'A countdown to your punch-out time on the Lock Screen and in the Dynamic Island while you work, with a Punch out button. It starts and ends with your punches, from the app, widgets or Control Center.'}
+      </Text>
+      {!IS_ANDROID && (
+        <View style={[styles.notice, { backgroundColor: c.surfaceAlt }]}>
+          <Text style={{ color: c.text, fontWeight: '600' }}>iOS stops it after 8 hours</Text>
+          <Text style={{ color: c.textDim, lineHeight: 19 }}>
+            {longest > IOS_ACTIVITY_LIMIT_SEC
+              ? `Your longest shift is ${duration(longest)}, so the Live Activity will disappear before your punch-out time. Opening PunchTime starts a new one, and your widgets keep counting.`
+              : 'If a day runs longer than that, the Live Activity disappears before your punch-out time. Opening PunchTime starts a new one, and your widgets keep counting.'}
+          </Text>
+        </View>
+      )}
+      {on && IS_ANDROID && !status.notifications && (
+        <View style={[styles.notice, { backgroundColor: c.surfaceAlt }]}>
+          <Text style={{ color: c.warning, fontWeight: '600' }}>Notifications are off</Text>
+          <Text style={{ color: c.textDim, lineHeight: 19 }}>The countdown can't show until you allow notifications.</Text>
+          <Button
+            title="Turn on notifications"
+            onPress={async () => {
+              await enableNotifications();
+              refresh();
+            }}
+          />
+        </View>
+      )}
+      {on && status.liveUpdates === false && (IS_ANDROID ? status.notifications : true) && (
+        <View style={[styles.notice, { backgroundColor: c.surfaceAlt }]}>
+          <Text style={{ color: c.text, fontWeight: '600' }}>
+            {IS_ANDROID ? 'Live Updates are off for PunchTime' : 'Live Activities are off for PunchTime'}
+          </Text>
+          <Text style={{ color: c.textDim, lineHeight: 19 }}>
+            {IS_ANDROID
+              ? 'The countdown still shows in your notifications, but not as a status bar chip or in the Now Bar.'
+              : 'Turn on Live Activities for PunchTime in Settings to see the countdown.'}
+          </Text>
+          <Button
+            title={IS_ANDROID ? 'Allow Live Updates' : 'Open settings'}
+            kind="secondary"
+            onPress={() => openSystemSettings('liveUpdates')}
+          />
         </View>
       )}
     </Card>

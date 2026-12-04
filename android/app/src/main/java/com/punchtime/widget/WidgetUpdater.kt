@@ -11,6 +11,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.Build
 import android.os.SystemClock
 import android.view.View
@@ -414,20 +416,24 @@ object WidgetUpdater {
      * Samsung LockStar don't report sizes like the launcher, so size-based switching
      * isn't reliable there. Instances are grouped by screen so each gets its palette.
      */
-    fun push(cls: Class<*>, build: (Look) -> RemoteViews) {
+    fun push(cls: Class<*>, build: (Look, Int) -> RemoteViews) {
       val ids = mgr.getAppWidgetIds(ComponentName(ctx, cls))
       if (ids.isEmpty()) return
-      ids.groupBy { if (perScreen) screenOf(mgr.getAppWidgetOptions(it)) else Screen.HOME }
-        .forEach { (screen, group) -> mgr.updateAppWidget(group.toIntArray(), build(lookFor(screen))) }
+      ids.groupBy {
+        val o = mgr.getAppWidgetOptions(it)
+        val screen = screenOf(o)
+        Pair(if (perScreen) screen else Screen.HOME, slotWidthDp(o, screen))
+      }.forEach { (key, group) -> mgr.updateAppWidget(group.toIntArray(), build(lookFor(key.first), key.second)) }
     }
-    push(RemainingWidget::class.java) { remainingPill(ctx, snap, it) }
-    push(PunchWidget::class.java) { punchPill(ctx, snap, it, flash) }
-    push(MiniComboWidget::class.java) { miniComboPill(ctx, snap, it, flash) }
-    push(ComboWidget::class.java) { combo(ctx, snap, it, flash) }
+    push(RemainingWidget::class.java) { l, w -> remainingPill(ctx, snap, l, w) }
+    push(PunchWidget::class.java) { l, w -> punchPill(ctx, snap, l, flash, w) }
+    push(MiniComboWidget::class.java) { l, w -> miniComboPill(ctx, snap, l, flash, w) }
+    push(ComboWidget::class.java) { l, _ -> combo(ctx, snap, l, flash) }
     scheduleRefresh(ctx, snap)
     // Everything else that mirrors the punch state.
     // Each is isolated: a failure in one must never break widget rendering.
     sideEffect("reminders") { Reminders.schedule(ctx, snap) }
+    sideEffect("live countdown") { LiveCountdown.update(ctx, snap) }
     sideEffect("tile") { PunchTileService.refresh(ctx) }
     sideEffect("shortcuts") { Shortcuts.update(ctx, snap) }
   }
@@ -603,7 +609,7 @@ object WidgetUpdater {
     var flash = false
   }
 
-  private fun renderPill(ctx: Context, l: Look, spec: Pill): RemoteViews {
+  private fun renderPill(ctx: Context, l: Look, spec: Pill, widthDp: Int): RemoteViews {
     val p = l.c
     val rv = RemoteViews(ctx.packageName, l.pillLayout)
     if (spec.flash) show(rv, R.id.pill_bg, R.drawable.tint_pill, l.p.accent, 255)
@@ -657,11 +663,63 @@ object WidgetUpdater {
       rv.setViewVisibility(R.id.action, View.GONE)
     }
     rv.setOnClickPendingIntent(R.id.pill, spec.click ?: openApp(ctx))
+    fitText(ctx, rv, spec, widthDp)
     return rv
   }
 
+  /**
+   * Home screen slot width in dp, or 0 when unknown. OPTION_APPWIDGET_MIN_WIDTH is the
+   * portrait width. Lock screen hosts don't report sizes reliably, so they keep full-size text.
+   */
+  private fun slotWidthDp(o: android.os.Bundle, screen: Screen): Int =
+    if (screen == Screen.LOCK) 0 else o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+
+  /**
+   * Shrinks the title and static value when the slot is narrower than the pill wants
+   * (2 cells of a 5-column OnePlus grid is ~118dp; the pill wants ~150dp). Otherwise
+   * they wrap and the second line is cut off. The countdown auto-sizes in the layout
+   * instead: it re-measures on every tick, which a static TextView doesn't, so
+   * auto-size alone left "Out 8:11 PM" clipped to "Out 8:11".
+   */
+  private fun fitText(ctx: Context, rv: RemoteViews, spec: Pill, widthDp: Int) {
+    if (widthDp <= 0) return
+    val hasAction = spec.actionIcon != null && spec.actionIntent != null
+    // root padding 4+4, row padding 6+6, text margins 8+6, 40dp circles, 3dp slack
+    val avail = widthDp - 37f - (if (spec.leadIcon != null) 40 else 0) - (if (hasAction) 40 else 0)
+    if (avail <= 0) return
+    fun fit(id: Int, text: String?, sp: Float, minSp: Float, bold: Boolean) {
+      if (text.isNullOrEmpty()) return
+      var t: String = text
+      var w = textWidthDp(ctx, t, sp, bold)
+      if (w * minSp / sp > avail) {
+        // Too long even at the smallest size: drop the AM/PM marker ("Out 8:11 PM" → "Out 8:11").
+        val short = t.replace(AM_PM, "")
+        if (short != t) {
+          t = short
+          w = textWidthDp(ctx, t, sp, bold)
+          rv.setTextViewText(id, t)
+        }
+      }
+      if (w > avail) {
+        rv.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_SP, (sp * avail / w).coerceAtLeast(minSp))
+      }
+    }
+    fit(R.id.title, spec.title, 12f, 8f, false)
+    if (spec.chronoTarget == null) fit(R.id.value, spec.value, 18f, 11f, true)
+  }
+
+  /** An AM/PM marker after a time, with the (narrow) no-break space Android puts before it. */
+  private val AM_PM = Regex("[\\s\\u00A0\\u202F]*\\b[AaPp]\\.?[Mm]\\.?(?=[\\s\\u00A0\\u202F]|$)")
+
+  /** Width in dp of [text] at [sp] (with the user's font scale), as the pill draws it. */
+  private fun textWidthDp(ctx: Context, text: String, sp: Float, bold: Boolean): Float =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      textSize = sp * ctx.resources.configuration.fontScale
+      typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    }.measureText(text)
+
   /** Confirmation pill shown for ~1.6s after a widget tap. */
-  private fun flashPill(ctx: Context, l: Look, s: Snap, flash: String) = renderPill(ctx, l, Pill().apply {
+  private fun flashPill(ctx: Context, l: Look, s: Snap, flash: String, w: Int) = renderPill(ctx, l, Pill().apply {
     this.flash = true
     leadIcon = R.drawable.ic_check
     leadTint = WHITE
@@ -669,7 +727,7 @@ object WidgetUpdater {
     valueColor = WHITE
     title = if (s.phase == Phase.DONE) clock(ctx, s.punchOut) else "Out ${clock(ctx, s.expectedOut)}"
     titleColor = 0xFFD9E4FF.toInt()
-  })
+  }, w)
 
   /** Title + value/countdown shared by the Remaining and Mini Combo pills. */
   private fun Pill.status(ctx: Context, s: Snap, p: Pal) {
@@ -702,7 +760,7 @@ object WidgetUpdater {
     }
   }
 
-  private fun remainingPill(ctx: Context, s: Snap, l: Look) = renderPill(ctx, l, Pill().apply {
+  private fun remainingPill(ctx: Context, s: Snap, l: Look, w: Int) = renderPill(ctx, l, Pill().apply {
     val p = l.c
     status(ctx, s, p)
     leadIcon = R.drawable.ic_clock
@@ -711,10 +769,10 @@ object WidgetUpdater {
       Phase.DONE -> p.success
       else -> p.accent
     }
-  })
+  }, w)
 
-  private fun miniComboPill(ctx: Context, s: Snap, l: Look, flash: String?): RemoteViews {
-    if (flash != null) return flashPill(ctx, l, s, flash)
+  private fun miniComboPill(ctx: Context, s: Snap, l: Look, flash: String?, w: Int): RemoteViews {
+    if (flash != null) return flashPill(ctx, l, s, flash, w)
     val p = l.c
     return renderPill(ctx, l, Pill().apply {
       status(ctx, s, p)
@@ -735,11 +793,11 @@ object WidgetUpdater {
         }
         else -> Unit // done / not set up: tap opens the app
       }
-    })
+    }, w)
   }
 
-  private fun punchPill(ctx: Context, s: Snap, l: Look, flash: String?): RemoteViews {
-    if (flash != null) return flashPill(ctx, l, s, flash)
+  private fun punchPill(ctx: Context, s: Snap, l: Look, flash: String?, w: Int): RemoteViews {
+    if (flash != null) return flashPill(ctx, l, s, flash, w)
     val p = l.c
     return renderPill(ctx, l, Pill().apply {
       when (s.phase) {
@@ -775,7 +833,7 @@ object WidgetUpdater {
           value = "Worked ${dur(s.worked)}"
         }
       }
-    })
+    }, w)
   }
 
   // ── Refresh scheduling ─────────────────────────────────────────────────

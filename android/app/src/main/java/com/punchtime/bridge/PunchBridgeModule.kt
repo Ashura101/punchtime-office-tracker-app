@@ -28,6 +28,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
+import com.punchtime.widget.LiveCountdown
 import com.punchtime.widget.PunchStore
 import com.punchtime.widget.WidgetUpdater
 import kotlin.concurrent.thread
@@ -159,6 +160,7 @@ class PunchBridgeModule(ctx: ReactApplicationContext) : NativePunchBridgeSpec(ct
       .put("exactAlarms", Build.VERSION.SDK_INT < 31 || am?.canScheduleExactAlarms() == true)
       .put("canAddTile", Build.VERSION.SDK_INT >= 33)
       .put("tileAdded", tileEnabled() && PunchTileService.isAdded(ctx))
+      .apply { LiveCountdown.promotionAllowed(ctx)?.let { put("liveUpdates", it) } }
       .toString()
   }
 
@@ -167,6 +169,8 @@ class PunchBridgeModule(ctx: ReactApplicationContext) : NativePunchBridgeSpec(ct
     val intent = when {
       kind == "exactAlarms" && Build.VERSION.SDK_INT >= 31 ->
         Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))
+      kind == "liveUpdates" && LiveCountdown.promotionAllowed(ctx) != null ->
+        Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
       Build.VERSION.SDK_INT >= 26 ->
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
       else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))

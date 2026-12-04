@@ -87,6 +87,11 @@ end
 add_src.call('Controls.swift', [ext])
 add_src.call('Reminders.swift', [ext, app])
 add_src.call('SharedStore.swift', [ext, app])
+# Phase 3: Live Activity. The punch intents are LiveActivityIntents, which iOS runs in the
+# app's process, so Intents.swift is compiled into the app too.
+add_src.call('LiveCountdown.swift', [ext, app])
+add_src.call('LiveActivityView.swift', [ext])
+add_src.call('Intents.swift', [ext, app])
 
 proj.save
 puts "✓ #{EXT_NAME} configured (app: #{APP_ID}, widget: #{APP_ID}.PunchWidgets)"

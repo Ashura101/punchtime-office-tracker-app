@@ -11,7 +11,7 @@ import { Button, Card, Label, Row, Segmented, Stepper, Title } from '../componen
 import { ScheduleEditor } from '../components/ScheduleEditor';
 import { ChevronIcon } from '../components/Icons';
 import { showDialog } from '../components/Dialog';
-import { QuickPunchCard, RemindersCard } from '../components/SettingsCards';
+import { LiveCountdownCard, QuickPunchCard, RemindersCard } from '../components/SettingsCards';
 import { space, useTheme } from '../theme';
 import type { RootStack } from '../navigation';
 import { version as APP_VERSION } from '../../package.json';
@@ -198,6 +198,7 @@ export function SettingsScreen() {
         )}
       </Card>
 
+      <LiveCountdownCard />
       <RemindersCard />
 
       <Card style={{ gap: space(3) }}>

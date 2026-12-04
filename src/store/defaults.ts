@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import type { DaySchedule, Settings, WeekSchedule } from '../domain/types';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -12,6 +13,7 @@ export const DEFAULT_SETTINGS: Settings = {
   earlyLeave: true,
   earlyOvertime: true,
   reminders: { leave: true, forgotIn: true, forgotInMin: 30, stillIn: true },
+  liveCountdown: Platform.OS === 'android',
 };
 
 export const DEFAULT_DAY: DaySchedule = {

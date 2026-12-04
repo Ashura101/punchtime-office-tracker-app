@@ -70,6 +70,7 @@ export const useAppStore = create<AppState>((set, get) => {
       widgetOpacity: settings.widgetOpacity,
       widgetFrostedTint: settings.widgetFrostedTint,
       reminders: settings.reminders,
+      liveCountdown: settings.liveCountdown,
       updatedAt: nowSec(),
     };
     writeJSON(KEYS.state, shared);

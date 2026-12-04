@@ -36,8 +36,8 @@
       android:gravity="center_vertical"
       android:minWidth="150dp"
       android:orientation="horizontal"
-      android:paddingStart="8dp"
-      android:paddingEnd="8dp">
+      android:paddingStart="6dp"
+      android:paddingEnd="6dp">
 
       <FrameLayout
         android:id="@+id/lead"
@@ -58,18 +58,21 @@
       </FrameLayout>
 
       <!-- weight=1: absorbs any spare width from the pill's minWidth, keeping the
-           action button at the right end of the pill -->
+           action button at the right end of the pill. It also gives way when the host's
+           slot is narrower than the pill wants (2 cells of a 5-column OnePlus grid), and
+           the countdown auto-sizes down instead of wrapping (it needs a fixed height to
+           measure against). WidgetUpdater.fitText sizes the title and static value. -->
       <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:layout_marginStart="10dp"
-        android:layout_marginEnd="10dp"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="6dp"
         android:orientation="vertical">
 
         <TextView
           android:id="@+id/title"
-          android:layout_width="wrap_content"
+          android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:maxLines="1"
           android:text="Out 6:45 PM"
@@ -78,9 +81,14 @@
 
         <Chronometer
           android:id="@+id/chrono"
-          android:layout_width="wrap_content"
-          android:layout_height="wrap_content"
+          android:layout_width="match_parent"
+          android:layout_height="24dp"
+          android:autoSizeTextType="uniform"
+          android:autoSizeMinTextSize="11sp"
+          android:autoSizeMaxTextSize="18sp"
+          android:autoSizeStepGranularity="1sp"
           android:fontFeatureSettings="tnum"
+          android:maxLines="1"
           android:textColor="#F2F4F7"
           android:textSize="18sp"
           android:textStyle="bold"
@@ -88,7 +96,7 @@
 
         <TextView
           android:id="@+id/value"
-          android:layout_width="wrap_content"
+          android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:maxLines="1"
           android:text="1:35:46"

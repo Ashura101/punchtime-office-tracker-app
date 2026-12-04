@@ -7,6 +7,7 @@ struct PunchWidgetsBundle: WidgetBundle {
     RemainingWidget()
     PunchWidget()
     ComboWidget()
+    PunchLiveActivity()
     if #available(iOS 18.0, *) {
       PunchControl()
     }

@@ -74,14 +74,22 @@ static id PunchReloaderCall(NSString *selector)
     SEL sel = NSSelectorFromString(@"notificationsEnabled");
     enabled = ((BOOL (*)(id, SEL))[reloader methodForSelector:sel])(reloader, sel);
   }
-  return [NSString stringWithFormat:@"{\"notifications\":%@,\"exactAlarms\":true,\"canAddTile\":false,\"tileAdded\":false}",
-                                    enabled ? @"true" : @"false"];
+  BOOL live = NO;
+  Class liveReloader = PunchReloaderCall(@"liveActivitiesEnabled");
+  if (liveReloader) {
+    SEL sel = NSSelectorFromString(@"liveActivitiesEnabled");
+    live = ((BOOL (*)(id, SEL))[liveReloader methodForSelector:sel])(liveReloader, sel);
+  }
+  return [NSString stringWithFormat:@"{\"notifications\":%@,\"exactAlarms\":true,\"canAddTile\":false,\"tileAdded\":false,\"liveUpdates\":%@}",
+                                    enabled ? @"true" : @"false", live ? @"true" : @"false"];
 }
 
 - (void)openSystemSettings:(NSString *)kind
 {
   dispatch_async(dispatch_get_main_queue(), ^{
-    NSURL *url = [NSURL URLWithString:UIApplicationOpenNotificationSettingsURLString];
+    // Live Activities have their own switch on the app's page in Settings.
+    NSURL *url = [NSURL URLWithString:[kind isEqualToString:@"liveUpdates"] ? UIApplicationOpenSettingsURLString
+                                                                             : UIApplicationOpenNotificationSettingsURLString];
     [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
   });
 }

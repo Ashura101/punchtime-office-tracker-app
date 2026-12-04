@@ -6,11 +6,15 @@ import WidgetKit
 /// Called from RCTPunchBridge.mm (WidgetCenter has no Objective-C API).
 @objc(PunchWidgetReloader)
 public final class PunchWidgetReloader: NSObject {
-  /// After every app persist: widgets, controls, reminders and home-screen quick actions.
+  /// After every app persist: widgets, controls, reminders, quick actions and the Live Activity.
   @objc public static func reloadAll() {
     SharedStore.didChange()
     DispatchQueue.main.async { QuickActions.update() }
+    Task { await LiveCountdown.sync() }
   }
+
+  /// Live Activities are allowed for PunchTime (Settings > PunchTime > Live Activities).
+  @objc public static func liveActivitiesEnabled() -> Bool { LiveCountdown.enabledInSettings }
 
   @objc public static func requestNotifications(_ done: @escaping (Bool) -> Void) {
     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
@@ -74,6 +78,7 @@ enum QuickActions {
     }
     SharedStore.didChange()
     update()
+    Task { await LiveCountdown.sync() }
     return true
   }
 }

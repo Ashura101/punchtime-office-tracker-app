@@ -51,3 +51,10 @@ it('leave changes retarget today', () => {
   const t = S().today!;
   expect(t.leave).toBe('short');
 });
+
+it('mirrors the live countdown switch into the shared state for the native side', () => {
+  // Jest runs as iOS, where it is off by default (Live Activities stop after 8 hours).
+  expect(readJSON<SharedState>(KEYS.state)!.liveCountdown).toBe(false);
+  S().updateSettings({ liveCountdown: true });
+  expect(readJSON<SharedState>(KEYS.state)!.liveCountdown).toBe(true);
+});
